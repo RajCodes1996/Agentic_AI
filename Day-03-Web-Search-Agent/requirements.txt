@@ -1,0 +1,8 @@
+streamlit
+tavily-python
+requests
+beautifulsoup4
+python-dotenv
+ollama
+google-genai
+pytest

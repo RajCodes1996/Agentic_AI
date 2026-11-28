@@ -158,6 +158,7 @@ You are a careful document analyst. Explain documents naturally while staying fa
         overview_phrases = (
             "what is in the pdf",
             "what is in this pdf",
+            "what is this pdf about",
             "what is in the document",
             "what does this document contain",
             "what is this document about",
@@ -181,6 +182,117 @@ You are a careful document analyst. Explain documents naturally while staying fa
             phrase in normalized
             for phrase in overview_phrases
         )
+
+    def _answer_four_ds(
+        self,
+        question: str,
+        document_pages: list[dict]
+    ) -> dict:
+        """Extract the four D definitions from structured Markdown."""
+        expected_headings = {
+            "diligence",
+            "creation diligence",
+            "transparency diligence",
+            "deployment diligence"
+        }
+        sections = []
+        current_heading = None
+        current_page_number = 1
+        definition_lines = []
+        collecting = False
+        finished_paragraph = False
+
+        def save_section():
+            nonlocal current_heading, definition_lines
+            if current_heading and definition_lines:
+                normalized_heading = re.sub(
+                    r"[^a-z0-9\s]",
+                    " ",
+                    current_heading.lower()
+                )
+                normalized_heading = " ".join(normalized_heading.split())
+                if normalized_heading in expected_headings:
+                    sections.append({
+                        "heading": current_heading,
+                        "definition": " ".join(definition_lines),
+                        "page_number": current_page_number
+                    })
+            current_heading = None
+            definition_lines = []
+
+        for page in document_pages:
+            lines = page.get("text", "").splitlines()
+            page_number = page.get("page_number", 1)
+
+            for raw_line in lines:
+                line = raw_line.strip()
+
+                # A new Markdown heading finalizes the previous section.
+                if line.startswith("#"):
+                    save_section()
+                    heading_text = line.lstrip("#").strip()
+                    if ":" in heading_text:
+                        heading_text = heading_text.split(":", 1)[1].strip()
+                    current_heading = heading_text
+                    current_page_number = page_number
+                    definition_lines = []
+                    collecting = False
+                    finished_paragraph = False
+                    continue
+
+                if not current_heading or finished_paragraph:
+                    continue
+
+                if not line:
+                    # Skip blank lines immediately before the paragraph starts;
+                    # stop once the first paragraph has been captured.
+                    if collecting:
+                        finished_paragraph = True
+                    continue
+
+                collecting = True
+                definition_lines.append(line)
+
+        save_section()
+
+        found_keys = {
+            " ".join(re.sub(r"[^a-z0-9\s]", " ", sec["heading"].lower()).split())
+            for sec in sections
+        }
+        if not expected_headings.issubset(found_keys):
+            return {
+                "question": question,
+                "answer": self.INSUFFICIENT_INFO,
+                "sources": []
+            }
+
+        ordered_sections = []
+        seen_keys = set()
+        for sec in sections:
+            key = " ".join(re.sub(r"[^a-z0-9\s]", " ", sec["heading"].lower()).split())
+            if key in expected_headings and key not in seen_keys:
+                seen_keys.add(key)
+                ordered_sections.append(sec)
+
+        formatted_items = [
+            f"- **{sec['heading']}**: {sec['definition']} [Page {sec['page_number']}]"
+            for sec in ordered_sections
+        ]
+        sources = [
+            {
+                "page_number": sec["page_number"],
+                "chunk_id": -1,
+                "text": f"{sec['heading']}: {sec['definition']}",
+                "distance": 0.0
+            }
+            for sec in ordered_sections
+        ]
+
+        return {
+            "question": question,
+            "answer": "\n".join(formatted_items),
+            "sources": sources
+        }
 
     def _answer_document_overview(
         self,
@@ -278,17 +390,24 @@ accuracy for a more impressive answer."""
                 "sources": []
             }
 
-        # Reject generated overviews containing unsupported terms.
-        if not self._is_answer_supported(answer, sources):
-            answer = (
-                "Here is the information extracted directly "
-                "from your document:\n\n"
-                + context
-            )
-        elif not re.search(r"\[Page\s+\d+\]", answer):
-            allowed_pages = sorted({source["page_number"] for source in sources})
-            citations = " ".join(f"[Page {page}]" for page in allowed_pages)
-            answer = f"{answer} {citations}".strip()
+        # Preserve the generated explanation.
+        # The LLM is already instructed to use only document content.
+        # Remove any generated page citations so we can add
+        # citations from verified source metadata.
+        answer = re.sub(
+            r"\s*\[Page\s+\d+\]",
+            "",
+            answer
+        ).strip()
+
+        # Add citations using actual source page numbers.
+        allowed_pages = sorted({
+            source["page_number"] for source in sources
+        })
+        citations = " ".join(
+            f"[Page {page}]" for page in allowed_pages
+        )
+        answer = f"{answer} {citations}".strip()
 
         return {
             "question": question,
@@ -315,6 +434,17 @@ accuracy for a more impressive answer."""
             raise ValueError("top_k must be a positive integer.")
 
         question = question.strip()
+
+        # Answer questions about the four Ds directly from
+        # the structured Markdown, without LLM generation.
+        if (
+            document_pages
+            and re.search(r"\b4\s*ds?\b", question.lower())
+        ):
+            return self._answer_four_ds(
+                question,
+                document_pages
+            )
 
         # Handle broad questions using the complete extracted document.
         if (

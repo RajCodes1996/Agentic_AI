@@ -1,34 +1,16 @@
 
 from pathlib import Path
-import re
+
 import pymupdf
+import pymupdf4llm
 
 
 class PDFExtractor:
 
-    def _clean_text(self, text: str) -> str:
-        """
-        Normalize extracted PDF text without removing meaningful words.
-        """
-        # Normalize Unicode line separators and paragraph separators.
-        text = text.replace("\u2028", "\n")
-        text = text.replace("\u2029", "\n")
-
-        # Normalize Windows and old-style line endings.
-        text = text.replace("\r\n", "\n").replace("\r", "\n")
-
-        # Remove trailing spaces from each line.
-        lines = [line.strip() for line in text.split("\n")]
-
-        # Keep paragraph boundaries, but remove excessive blank lines.
-        text = "\n".join(lines)
-        text = re.sub(r"\n{3,}", "\n\n", text)
-
-        return text.strip()
-
     def extract_text(self, pdf_path: str | Path) -> list[dict[str, int | str]]:
         """
-        Extract text from a PDF while preserving 1-based page numbers.
+        Extract structured Markdown from a PDF while preserving
+        1-based page numbers.
         """
         if pdf_path is None:
             raise ValueError("PDF path cannot be None.")
@@ -41,25 +23,33 @@ class PDFExtractor:
         if pdf_file.suffix.lower() != ".pdf":
             raise ValueError("Only PDF files are supported.")
 
-        extracted_pages: list[dict[str, int | str]] = []
+        extracted_pages = []
 
         try:
-            with pymupdf.open(pdf_file) as document:
-                for page_index, page in enumerate(document):
-                    raw_text = page.get_text("text")
-                    text = self._clean_text(raw_text)
+            pages = pymupdf4llm.to_markdown(
+                str(pdf_file),
+                page_chunks=True
+            )
 
-                    if not text:
-                        continue
+            for page in pages:
+                text = page.get("text", "").strip()
 
-                    extracted_pages.append({
-                        "page_number": page_index + 1,
-                        "text": text,
-                    })
+                if not text:
+                    continue
 
-        except pymupdf.FileDataError as exc:
+                page_number = page.get("metadata", {}).get(
+                    "page_number",
+                    len(extracted_pages) + 1
+                )
+
+                extracted_pages.append({
+                    "page_number": page_number,
+                    "text": text
+                })
+
+        except (pymupdf.FileDataError, ValueError) as exc:
             raise ValueError(
-                f"Invalid or corrupted PDF file: {pdf_path}"
+                f"PDF extraction failed: {pdf_path}"
             ) from exc
 
         if not extracted_pages:
