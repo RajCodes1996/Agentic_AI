@@ -24,6 +24,7 @@ class RAGPipeline:
         # Preserve original document pages for document-level questions.
         self.document_pages: list[dict] = []
 
+        # Created once and reused (opening Chroma repeatedly is slow).
         self.store = VectorStore(
             persist_directory=self.persist_directory,
             collection_name=self.collection_name,
@@ -49,7 +50,12 @@ class RAGPipeline:
             for emb in embeddings
         ]
 
-    def index(self, text: str | list[dict], source_name: str = "document") -> int:
+    def index(
+        self,
+        text: str | list[dict],
+        source_name: str = "document",
+        clear_existing: bool = True,
+    ) -> int:
         if isinstance(text, list):
             self.document_pages = [
                 {
@@ -72,6 +78,11 @@ class RAGPipeline:
                 self.chunk_size,
                 self.chunk_overlap,
             )
+
+        # Chunk IDs restart at 0 per PDF: drop the previous PDF's chunks
+        # so old and new documents are never mixed in retrieval.
+        if clear_existing:
+            self.store.reset()
 
         if not raw_chunks:
             return 0
@@ -100,16 +111,11 @@ class RAGPipeline:
                 for index, chunk_text_value in enumerate(raw_chunks)
             ]
 
-        chunk_texts = [chunk["text"] for chunk in chunks_for_store]
-        embeddings = self._embed_documents(chunk_texts)
-
-        self.store = VectorStore(
-            persist_directory=self.persist_directory,
-            collection_name=self.collection_name,
+        embeddings = self._embed_documents(
+            [chunk["text"] for chunk in chunks_for_store]
         )
 
         self.store.add_chunks(chunks_for_store, embeddings)
-        self.retriever = Retriever(self.embeddings, self.store)
 
         return len(chunks_for_store)
 

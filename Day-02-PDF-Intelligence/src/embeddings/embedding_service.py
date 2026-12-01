@@ -1,6 +1,13 @@
+from functools import lru_cache
 
-from sentence_transformers import SentenceTransformer
 import numpy as np
+from sentence_transformers import SentenceTransformer
+
+
+@lru_cache(maxsize=2)
+def _load_model(model_name: str) -> SentenceTransformer:
+    """Load each embedding model once per process (loading takes seconds)."""
+    return SentenceTransformer(model_name)
 
 
 class EmbeddingService:
@@ -18,10 +25,7 @@ class EmbeddingService:
         a mock model during automated testing.
         """
 
-        if model is not None:
-            self.model = model
-        else:
-            self.model = SentenceTransformer(model_name)
+        self.model = model if model is not None else _load_model(model_name)
 
     def generate_embeddings(
         self,

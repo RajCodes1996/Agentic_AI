@@ -1,7 +1,11 @@
-
 from pathlib import Path
+
 import chromadb
-import math
+import numpy as np
+
+_BATCH_SIZE = 500
+_COLLECTION_META = {"hnsw:space": "cosine"}
+
 
 class VectorStore:
 
@@ -16,22 +20,38 @@ class VectorStore:
         """
 
         self.persist_directory = Path(persist_directory)
+        self.collection_name = collection_name
 
-        # Create storage directory if necessary.
         self.persist_directory.mkdir(
             parents=True,
             exist_ok=True
         )
 
-        # Initialize persistent ChromaDB client.
         self.client = chromadb.PersistentClient(
             path=str(self.persist_directory)
         )
 
-        # Create or retrieve the collection.
         self.collection = self.client.get_or_create_collection(
             name=collection_name,
-            metadata={"hnsw:space": "cosine"}
+            metadata=_COLLECTION_META
+        )
+
+    def reset(self) -> None:
+
+        """
+        Delete all stored chunks. Chunk IDs restart at 0 for every PDF,
+        so without a reset, chunks from a previous PDF would remain
+        and pollute retrieval for the new one.
+        """
+
+        try:
+            self.client.delete_collection(self.collection_name)
+        except Exception:
+            pass
+
+        self.collection = self.client.get_or_create_collection(
+            name=self.collection_name,
+            metadata=_COLLECTION_META
         )
 
     def add_chunks(
@@ -62,9 +82,7 @@ class VectorStore:
             text = chunk["text"]
 
             if not isinstance(text, str) or not text.strip():
-                raise ValueError(
-                    "Chunk text cannot be empty."
-                )
+                raise ValueError("Chunk text cannot be empty.")
 
             page_number = chunk["page_number"]
             chunk_id = chunk["chunk_id"]
@@ -83,40 +101,38 @@ class VectorStore:
             ):
                 raise ValueError("Invalid chunk ID.")
 
-            vector = [float(value) for value in embedding]
-
-            if not vector or any(
-                not isinstance(value, (int, float))
-                or isinstance(value, bool)
-                for value in vector
-            ):
+            # Vectorised validation (much faster than per-value loops).
+            try:
+                vector = np.asarray(embedding, dtype=np.float64)
+            except (TypeError, ValueError):
                 raise ValueError("Invalid embedding vector.")
 
-            if not all(math.isfinite(value) for value in vector):
+            if vector.ndim != 1 or vector.size == 0:
+                raise ValueError("Invalid embedding vector.")
+
+            if not np.isfinite(vector).all():
                 raise ValueError("Embedding contains non-finite values.")
-            
+
             ids.append(f"chunk_{chunk_id}")
             documents.append(text)
-
             metadatas.append({
                 "page_number": page_number,
                 "chunk_id": chunk_id
             })
-
-            vectors.append(vector)
+            vectors.append(vector.tolist())
 
         if len(set(ids)) != len(ids):
-            raise ValueError(
-                "Duplicate chunk IDs found in input."
-            )
+            raise ValueError("Duplicate chunk IDs found in input.")
 
-        # Upsert inserts new chunks or updates existing IDs.
-        self.collection.upsert(
-            ids=ids,
-            embeddings=vectors,
-            documents=documents,
-            metadatas=metadatas,
-        )
+        # Batch upserts: Chroma limits the size of a single call.
+        for start in range(0, len(ids), _BATCH_SIZE):
+            end = start + _BATCH_SIZE
+            self.collection.upsert(
+                ids=ids[start:end],
+                embeddings=vectors[start:end],
+                documents=documents[start:end],
+                metadatas=metadatas[start:end],
+            )
 
         return len(chunks)
 

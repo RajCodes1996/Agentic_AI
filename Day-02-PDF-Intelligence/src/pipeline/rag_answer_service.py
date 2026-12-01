@@ -1,44 +1,22 @@
 import re
 
+WORD_RE = re.compile(r"[a-zA-Z0-9]+")
+CITATION_RE = re.compile(r"\s*\[Page\s+\d+\]")
+
 
 class RAGAnswerService:
 
-    SYSTEM_INSTRUCTION = """
-You are a strict PDF document question-answering assistant.
-
-Follow these rules without exception:
-
-1. Answer using only the supplied document context.
-   Do not use any information outside it.
-
-2. Do not use outside knowledge or assumptions.
-
-3. Do not add explanations, examples, interpretations,
-   or ethical conclusions that are not explicitly
-   stated in the document.
-
-4. Answer the exact question asked. Do not discuss
-   unrelated topics.
-
-5. Keep answers concise: preferably 1-3 sentences.
-
-6. Every factual statement must be supported by
-   the supplied document context.
-
-7. Cite the actual page number provided in the
-   document context using [Page X].
-
-8. Never invent page numbers.
-
-9. If the document does not contain enough
-   information, respond exactly:
-   "The uploaded document does not provide enough
-   information to answer this."
+    SYSTEM_INSTRUCTION = """You are a strict PDF question-answering assistant.
+Use ONLY the supplied document context; no outside knowledge.
+Answer the exact question concisely. If a list or several concepts
+are asked for, cover every item. Do not add page citations.
+If the context lacks the answer, reply exactly:
+"The uploaded document does not provide enough information to answer this."
 """
 
-    OVERVIEW_SYSTEM_INSTRUCTION = """
-You are a careful document analyst. Explain documents naturally while staying faithful to their actual contents. Never invent facts or citations.
-"""
+    OVERVIEW_SYSTEM_INSTRUCTION = """You are a careful document analyst.
+Explain the document naturally but stay faithful to its contents.
+Never invent facts, titles, authors, dates or statistics."""
 
     MAX_DISTANCE = 0.70
 
@@ -62,6 +40,20 @@ You are a careful document analyst. Explain documents naturally while staying fa
         self.retriever = retriever
         self.llm_provider = llm_provider
 
+    def _generate(self, prompt: str, system_instruction: str) -> str:
+        """Call the LLM; tolerate providers without system_instruction."""
+        try:
+            answer = self.llm_provider.generate(
+                prompt=prompt,
+                system_instruction=system_instruction
+            )
+        except TypeError as error:
+            if "system_instruction" not in str(error):
+                raise
+            answer = self.llm_provider.generate(prompt)
+
+        return str(answer).strip()
+
     def _build_context(self, chunks: list[dict]) -> str:
         """Format retrieved passages with their original page numbers."""
 
@@ -83,7 +75,7 @@ You are a careful document analyst. Explain documents naturally while staying fa
         """Check whether the answer's content words exist in evidence."""
         answer_words = {
             word.lower()
-            for word in re.findall(r"[a-zA-Z0-9]+", answer)
+            for word in WORD_RE.findall(answer)
             if len(word) > 2
             and word.lower() not in self.STOP_WORDS
         }
@@ -92,7 +84,7 @@ You are a careful document analyst. Explain documents naturally while staying fa
         )
         evidence_words = {
             word.lower()
-            for word in re.findall(r"[a-zA-Z0-9]+", evidence_text)
+            for word in WORD_RE.findall(evidence_text)
         }
         if not answer_words:
             return False
@@ -110,7 +102,7 @@ You are a careful document analyst. Explain documents naturally while staying fa
         }
         question_words = {
             word.lower()
-            for word in re.findall(r"[a-zA-Z0-9]+", question)
+            for word in WORD_RE.findall(question)
             if len(word) > 2 and word.lower() not in stop_words
         }
         if not question_words:
@@ -134,7 +126,7 @@ You are a careful document analyst. Explain documents naturally while staying fa
                     continue
                 sentence_words = {
                     word.lower()
-                    for word in re.findall(r"[a-zA-Z0-9]+", sentence)
+                    for word in WORD_RE.findall(sentence)
                 }
                 overlap = len(question_words & sentence_words)
                 if overlap > 0:
@@ -307,26 +299,44 @@ You are a careful document analyst. Explain documents naturally while staying fa
                 "sources": []
             }
 
-        # Keep page boundaries so citations remain accurate.
+        # Budget depends on the provider (small for slow local models).
+        budget = getattr(self.llm_provider, "max_context_chars", 12000)
+        min_chars_per_page = 500
+
+        pages = [
+            {
+                "page_number": page.get("page_number", idx + 1),
+                "text": page.get("text", "").strip()
+            }
+            for idx, page in enumerate(document_pages)
+            if page.get("text", "").strip()
+        ]
+
+        # Sample pages evenly when there are too many to fit the budget.
+        max_pages = max(1, budget // min_chars_per_page)
+        if len(pages) > max_pages:
+            pages = [
+                pages[int(i * len(pages) / max_pages)]
+                for i in range(max_pages)
+            ]
+
         context_parts = []
         sources = []
-        remaining_chars = 12000
-        for idx, page in enumerate(document_pages):
-            page_text = page.get("text", "").strip()
-            if not page_text or remaining_chars <= 0:
-                continue
-            selected_text = page_text[:remaining_chars]
-            page_number = page.get("page_number", idx + 1)
-            context_parts.append(
-                f"[Page {page_number}]\n{selected_text}"
-            )
-            sources.append({
-                "page_number": page_number,
-                "chunk_id": -1,
-                "text": selected_text,
-                "distance": 0.0
-            })
-            remaining_chars -= len(selected_text)
+
+        if pages:
+            per_page = budget // len(pages)
+
+            for page in pages:
+                selected_text = page["text"][:per_page]
+                context_parts.append(
+                    f"[Page {page['page_number']}]\n{selected_text}"
+                )
+                sources.append({
+                    "page_number": page["page_number"],
+                    "chunk_id": -1,
+                    "text": selected_text,
+                    "distance": 0.0
+                })
 
         if not context_parts:
             return {
@@ -336,53 +346,17 @@ You are a careful document analyst. Explain documents naturally while staying fa
             }
 
         context = "\n\n".join(context_parts)
-        prompt = f"""You are an expert document analysis assistant.
-Answer the user's question using ONLY the supplied PDF content.
+        prompt = (
+            f"DOCUMENT CONTENT:\n{context}\n\n"
+            f"QUESTION: {question}\n\n"
+            "Describe the document's actual subject and main ideas using "
+            "only this content. Never invent titles, authors, dates or "
+            "statistics; state any limitation. Use short paragraphs or "
+            "bullets. Do not add page citations."
+        )
 
-DOCUMENT CONTENT:
-{context}
+        answer = self._generate(prompt, self.OVERVIEW_SYSTEM_INSTRUCTION)
 
-USER QUESTION:
-{question}
-
-IMPORTANT RULES:
-1. Describe the actual subject and main ideas of the document.
-2. Never invent a document title, author, organization,
-   date, statistic, or other detail.
-3. Only mention a title if it is explicitly present
-   in the supplied document content.
-4. Distinguish explicit document facts from interpretations.
-5. Do not assume information that is merely suggested.
-6. Organize the response into readable paragraphs
-   or bullet points.
-7. Explain the important concepts in natural,
-   conversational language.
-8. Every factual statement must be supported
-   by the supplied content.
-9. Cite the original page numbers using [Page X].
-10. If the document does not establish something,
-    clearly acknowledge that limitation.
-
-Be helpful, clear and natural, but never sacrifice
-accuracy for a more impressive answer."""
-
-        try:
-            answer = self.llm_provider.generate(
-                prompt=prompt,
-                system_instruction=(
-                    "You are a careful document analyst. "
-                    "Explain documents naturally while staying "
-                    "faithful to their actual contents. "
-                    "Never invent facts or citations."
-                )
-            )
-        except TypeError as error:
-            if "system_instruction" not in str(error):
-                raise
-
-            answer = self.llm_provider.generate(prompt)
-
-        answer = str(answer).strip()
         if not answer:
             return {
                 "question": question,
@@ -390,23 +364,13 @@ accuracy for a more impressive answer."""
                 "sources": []
             }
 
-        # Preserve the generated explanation.
-        # The LLM is already instructed to use only document content.
-        # Remove any generated page citations so we can add
-        # citations from verified source metadata.
-        answer = re.sub(
-            r"\s*\[Page\s+\d+\]",
-            "",
-            answer
-        ).strip()
+        # Replace any generated citations with verified page numbers.
+        answer = CITATION_RE.sub("", answer).strip()
 
-        # Add citations using actual source page numbers.
         allowed_pages = sorted({
             source["page_number"] for source in sources
         })
-        citations = " ".join(
-            f"[Page {page}]" for page in allowed_pages
-        )
+        citations = " ".join(f"[Page {page}]" for page in allowed_pages)
         answer = f"{answer} {citations}".strip()
 
         return {
@@ -496,59 +460,20 @@ accuracy for a more impressive answer."""
         # Step 3: Build evidence context.
         context = self._build_context(chunks)
         allowed_pages = sorted({chunk["page_number"] for chunk in chunks})
-        allowed_pages_text = ", ".join(str(page) for page in allowed_pages)
 
-        # Step 4: Build the LLM prompt.
-        prompt = f"""You are an intelligent PDF document assistant.
+        # Step 4: Compact prompt (rules live in the system instruction).
+        prompt = (
+            f"DOCUMENT CONTEXT:\n{context}\n\n"
+            f"QUESTION: {question}\n\n"
+            "Answer using only the context above."
+        )
 
-DOCUMENT CONTEXT:
-{context}
+        # Step 5: Generate the answer. Citations are added below from
+        # verified retrieval metadata, so any generated ones are removed.
+        generated_answer = self._generate(prompt, self.SYSTEM_INSTRUCTION)
+        generated_answer = CITATION_RE.sub("", generated_answer).strip()
 
-AVAILABLE PAGE NUMBERS:
-{allowed_pages_text}
-
-USER QUESTION:
-{question}
-
-INSTRUCTIONS:
-
-1. Answer the exact question using the document context.
-2. Write naturally, clearly and conversationally.
-3. If the user asks for a list, identify ALL relevant items.
-4. If the user asks about multiple concepts, address EACH concept.
-5. Never omit an important item just to keep the answer short.
-6. Explain concepts using their definitions in the document.
-7. Organize multi-part answers using numbered lists or bullet points.
-8. Do not repeat the same concept unnecessarily.
-9. Never invent information or use outside knowledge.
-10. Cite the actual page numbers using [Page X].
-11. Only use page numbers from AVAILABLE PAGE NUMBERS.
-12. If the document genuinely lacks the requested information,
-    respond exactly:
-    "The uploaded document does not provide enough information to answer this."
-
-Produce a complete, useful answer rather than a vague summary.
-"""
-
-        # Step 5: Generate the answer.
-        try:
-            generated_answer = self.llm_provider.generate(
-                prompt=prompt,
-                system_instruction=self.SYSTEM_INSTRUCTION
-            )
-        except TypeError as error:
-            if "system_instruction" not in str(error):
-                raise
-
-            generated_answer = self.llm_provider.generate(prompt)
-
-        # Remove citations before checking factual content.
-        generated_answer = re.sub(
-            r"\s*\[Page\s+\d+\]",
-            "",
-            generated_answer
-        ).strip()
-        # Use extractive fallback when the generated answer has unsupported words.
+        # Use extractive fallback when the answer has unsupported words.
         if not self._is_answer_supported(generated_answer, chunks):
             generated_answer = self._extractive_fallback(
                 question,
@@ -563,10 +488,6 @@ Produce a complete, useful answer rather than a vague summary.
                 "sources": sources
             }
 
-        # Validate citations against retrieved source pages.
-        allowed_pages = sorted({
-            chunk["page_number"] for chunk in chunks
-        })
         # Add citations using actual retrieved page numbers.
         citations = " ".join(
             f"[Page {page}]" for page in allowed_pages
