@@ -7,7 +7,6 @@ from src.extraction.webpage_extractor import (
     WebpageExtractionError,
 )
 
-
 class FakeResponse:
     def __init__(
         self,
@@ -36,13 +35,11 @@ class FakeResponse:
     def close(self):
         self.closed = True
 
-
 def make_safe_validator(monkeypatch):
     monkeypatch.setattr(
         "src.extraction.webpage_extractor.URLValidator.validate",
         lambda url: url,
     )
-
 
 def test_extracts_readable_html(monkeypatch):
     make_safe_validator(monkeypatch)
@@ -83,7 +80,6 @@ def test_extracts_readable_html(monkeypatch):
     assert result.status_code == 200
     assert fake_response.closed is True
 
-
 def test_rejects_non_html_content(monkeypatch):
     make_safe_validator(monkeypatch)
 
@@ -102,7 +98,6 @@ def test_rejects_non_html_content(monkeypatch):
     with pytest.raises(WebpageExtractionError):
         extractor.extract("https://example.com/file.pdf")
 
-
 def test_rejects_empty_page(monkeypatch):
     make_safe_validator(monkeypatch)
 
@@ -120,7 +115,6 @@ def test_rejects_empty_page(monkeypatch):
 
     with pytest.raises(WebpageExtractionError):
         extractor.extract("https://example.com/empty")
-
 
 def test_rejects_oversized_content(monkeypatch):
     make_safe_validator(monkeypatch)
@@ -143,7 +137,6 @@ def test_rejects_oversized_content(monkeypatch):
     with pytest.raises(WebpageExtractionError):
         extractor.extract("https://example.com/large")
 
-
 def test_rejects_http_errors(monkeypatch):
     make_safe_validator(monkeypatch)
 
@@ -159,7 +152,6 @@ def test_rejects_http_errors(monkeypatch):
 
     with pytest.raises(WebpageExtractionError):
         extractor.extract("https://example.com/missing")
-
 
 def test_rejects_unsafe_redirect(monkeypatch):
     calls = []

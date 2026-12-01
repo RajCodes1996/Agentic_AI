@@ -8,10 +8,8 @@ from bs4 import BeautifulSoup
 from config.settings import settings
 from src.extraction.url_validator import URLValidator
 
-
 class WebpageExtractionError(Exception):
     """Raised when webpage extraction fails."""
-
 
 @dataclass(frozen=True)
 class ExtractedPage:
@@ -19,7 +17,6 @@ class ExtractedPage:
     url: str
     text: str
     status_code: int
-
 
 class WebpageExtractor:
     """Fetches webpages and extracts readable text."""
