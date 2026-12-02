@@ -1,3 +1,4 @@
+import os
 import re
 
 WORD_RE = re.compile(r"[a-zA-Z0-9]+")
@@ -18,7 +19,7 @@ If the context lacks the answer, reply exactly:
 Explain the document naturally but stay faithful to its contents.
 Never invent facts, titles, authors, dates or statistics."""
 
-    MAX_DISTANCE = 0.70
+    MAX_DISTANCE = 0.80
 
     INSUFFICIENT_INFO = (
         "The uploaded document does not provide enough "
@@ -67,28 +68,57 @@ Never invent facts, titles, authors, dates or statistics."""
 
         return "\n\n".join(context_parts)
 
+    SUPPORT_THRESHOLD = 0.7
+    RERANK_MIN = float(os.getenv("RERANK_MIN_SCORE", "-5.0"))
+
+    @staticmethod
+    def _stem(word: str) -> str:
+        return word[:-1] if len(word) > 3 and word.endswith("s") else word
+
     def _is_answer_supported(
         self,
         answer: str,
         chunks: list[dict]
     ) -> bool:
-        """Check whether the answer's content words exist in evidence."""
+        """Check the answer is grounded in the evidence: every number must
+        appear in it, and most content words must (paraphrasing is OK)."""
         answer_words = {
-            word.lower()
+            self._stem(word.lower())
             for word in WORD_RE.findall(answer)
-            if len(word) > 2
-            and word.lower() not in self.STOP_WORDS
-        }
-        evidence_text = " ".join(
-            chunk["text"] for chunk in chunks
-        )
-        evidence_words = {
-            word.lower()
-            for word in WORD_RE.findall(evidence_text)
+            if len(word) > 2 and word.lower() not in self.STOP_WORDS
         }
         if not answer_words:
             return False
-        return answer_words.issubset(evidence_words)
+
+        evidence_words = {
+            self._stem(word.lower())
+            for word in WORD_RE.findall(
+                " ".join(chunk["text"] for chunk in chunks)
+            )
+        }
+
+        numbers = {word for word in answer_words if word.isdigit()}
+        if not numbers <= evidence_words:
+            return False
+
+        coverage = len(answer_words & evidence_words) / len(answer_words)
+        return coverage >= self.SUPPORT_THRESHOLD
+
+    def _filter_relevant(self, chunks: list[dict]) -> list[dict]:
+        """Keep relevant chunks. Prefer the cross-encoder score; fall back
+        to dense distance or a lexical (BM25) hit."""
+        if any(c.get("rerank_score") is not None for c in chunks):
+            return [
+                c for c in chunks
+                if c.get("rerank_score") is not None
+                and c["rerank_score"] >= self.RERANK_MIN
+            ]
+
+        return [
+            c for c in chunks
+            if c["distance"] <= self.MAX_DISTANCE
+            or c.get("bm25", 0.0) > 0
+        ]
 
     def _extractive_fallback(
         self,
@@ -143,36 +173,28 @@ Never invent facts, titles, authors, dates or statistics."""
         ]
         return " ".join(selected[:3])
 
+    OVERVIEW_PATTERNS = [re.compile(p) for p in (
+        r"\b(summar\w*|overview|gist|tl;?dr|recap|synopsis|abstract)\b",
+        r"\bhighlight\w*\b",
+        r"\b(main|key|important|major|top|core|central|chief)\s+"
+        r"(points?|ideas?|takeaways?|topics?|findings?|highlights?|"
+        r"details?|things?|concepts?|facts?|information)\b",
+        r"\bwhat\s+(is|are)\s+(in|inside)\s+(the|this|my)\s+"
+        r"(pdf|document|file|paper|doc|report)\b",
+        r"\babout\s+(the|this|my)\s+(pdf|document|file|paper|doc)\b",
+        r"\bwhat\s+does\s+(the|this)\s+(pdf|document|file|paper)\s+"
+        r"(say|contain|cover|include)\b",
+        r"\b(explain|describe|analy[sz]e|review|brief)\s+"
+        r"(the|this|my)\s+(pdf|document|file|paper|doc)\b",
+    )]
+
     def _is_document_overview_question(self, question: str) -> bool:
         """Identify broad questions about the entire uploaded document."""
-        normalized = re.sub(r"[^a-z0-9\s]", " ", question.lower())
+        normalized = re.sub(r"[^a-z0-9;\s]", " ", question.lower())
         normalized = " ".join(normalized.split())
-        overview_phrases = (
-            "what is in the pdf",
-            "what is in this pdf",
-            "what is this pdf about",
-            "what is in the document",
-            "what does this document contain",
-            "what is this document about",
-            "summarize this document",
-            "summarize the document",
-            "summarize this pdf",
-            "give me a summary",
-            "provide an overview",
-            "give me an overview",
-            "tell me about this document",
-            "explain the document",
-            "what are the 4ds",
-            "what is the 4ds",
-            "explain each of the 4ds",
-            "explain the 4ds",
-            "describe the 4ds",
-            "list the 4ds",
-            "tell me about the 4ds"
-        )
         return any(
-            phrase in normalized
-            for phrase in overview_phrases
+            pattern.search(normalized)
+            for pattern in self.OVERVIEW_PATTERNS
         )
 
     def _answer_four_ds(
@@ -301,7 +323,6 @@ Never invent facts, titles, authors, dates or statistics."""
 
         # Budget depends on the provider (small for slow local models).
         budget = getattr(self.llm_provider, "max_context_chars", 12000)
-        min_chars_per_page = 500
 
         pages = [
             {
@@ -311,32 +332,49 @@ Never invent facts, titles, authors, dates or statistics."""
             for idx, page in enumerate(document_pages)
             if page.get("text", "").strip()
         ]
-
-        # Sample pages evenly when there are too many to fit the budget.
-        max_pages = max(1, budget // min_chars_per_page)
-        if len(pages) > max_pages:
-            pages = [
-                pages[int(i * len(pages) / max_pages)]
-                for i in range(max_pages)
-            ]
+        total_chars = sum(len(page["text"]) for page in pages)
 
         context_parts = []
         sources = []
 
-        if pages:
-            per_page = budget // len(pages)
+        def add(page_number, text, chunk_id=-1, distance=0.0):
+            context_parts.append(f"[Page {page_number}]\n{text}")
+            sources.append({
+                "page_number": page_number,
+                "chunk_id": chunk_id,
+                "text": text,
+                "distance": distance
+            })
 
+        if pages and total_chars <= budget:
+            # Short document: give the model all of it.
             for page in pages:
-                selected_text = page["text"][:per_page]
-                context_parts.append(
-                    f"[Page {page['page_number']}]\n{selected_text}"
+                add(page["page_number"], page["text"])
+
+        elif pages and hasattr(self.retriever, "representative_chunks"):
+            # Long document: embedding-based selection of the chunks that
+            # best represent the whole document (centroid + MMR diversity).
+            for chunk in self.retriever.representative_chunks(
+                max_chars=budget
+            ):
+                add(
+                    chunk["page_number"],
+                    chunk["text"],
+                    chunk["chunk_id"],
+                    chunk["distance"]
                 )
-                sources.append({
-                    "page_number": page["page_number"],
-                    "chunk_id": -1,
-                    "text": selected_text,
-                    "distance": 0.0
-                })
+
+        elif pages:
+            # Fallback: sample pages evenly within the budget.
+            max_pages = max(1, budget // 500)
+            if len(pages) > max_pages:
+                pages = [
+                    pages[int(i * len(pages) / max_pages)]
+                    for i in range(max_pages)
+                ]
+            per_page = budget // len(pages)
+            for page in pages:
+                add(page["page_number"], page["text"][:per_page])
 
         if not context_parts:
             return {
@@ -349,10 +387,10 @@ Never invent facts, titles, authors, dates or statistics."""
         prompt = (
             f"DOCUMENT CONTENT:\n{context}\n\n"
             f"QUESTION: {question}\n\n"
-            "Describe the document's actual subject and main ideas using "
-            "only this content. Never invent titles, authors, dates or "
-            "statistics; state any limitation. Use short paragraphs or "
-            "bullets. Do not add page citations."
+            "Answer the question using only this content. If it asks for "
+            "points, highlights or a summary, use concise bullets. Never "
+            "invent titles, authors, dates or numbers; state any "
+            "limitation. Do not add page citations."
         )
 
         answer = self._generate(prompt, self.OVERVIEW_SYSTEM_INSTRUCTION)
@@ -383,7 +421,9 @@ Never invent facts, titles, authors, dates or statistics."""
         self,
         question: str,
         top_k: int = 3,
-        document_pages: list[dict] | None = None
+        document_pages: list[dict] | None = None,
+        retrieval_query: str | None = None,
+        conversation_context: str | None = None
     ) -> dict:
         """Retrieve relevant passages and generate a grounded answer."""
 
@@ -422,7 +462,7 @@ Never invent facts, titles, authors, dates or statistics."""
 
         # Step 1: Retrieve relevant PDF passages.
         chunks = self.retriever.search(
-            query=question,
+            query=retrieval_query or question,
             top_k=top_k
         )
 
@@ -437,35 +477,31 @@ Never invent facts, titles, authors, dates or statistics."""
                 "sources": []
             }
 
-        # Check whether the best retrieved result is relevant enough.
-        best_distance = min(
-            chunk["distance"] for chunk in chunks
-        )
-        if best_distance > self.MAX_DISTANCE:
+        # Keep only chunks that are actually relevant to the question.
+        chunks = self._filter_relevant(chunks)
+
+        if not chunks:
             return {
                 "question": question,
-                "answer": (
-                    "The uploaded document does not provide enough "
-                    "information to answer this."
-                ),
+                "answer": self.INSUFFICIENT_INFO,
                 "sources": []
             }
-
-        # Keep only chunks that satisfy the relevance threshold.
-        chunks = [
-            chunk for chunk in chunks
-            if chunk["distance"] <= self.MAX_DISTANCE
-        ]
 
         # Step 3: Build evidence context.
         context = self._build_context(chunks)
         allowed_pages = sorted({chunk["page_number"] for chunk in chunks})
 
         # Step 4: Compact prompt (rules live in the system instruction).
+        history = (
+            f"PREVIOUS EXCHANGE (for reference only):\n"
+            f"{conversation_context}\n\n"
+            if conversation_context else ""
+        )
         prompt = (
             f"DOCUMENT CONTEXT:\n{context}\n\n"
+            f"{history}"
             f"QUESTION: {question}\n\n"
-            "Answer using only the context above."
+            "Answer using only the document context above."
         )
 
         # Step 5: Generate the answer. Citations are added below from
@@ -473,10 +509,17 @@ Never invent facts, titles, authors, dates or statistics."""
         generated_answer = self._generate(prompt, self.SYSTEM_INSTRUCTION)
         generated_answer = CITATION_RE.sub("", generated_answer).strip()
 
+        if self.INSUFFICIENT_INFO.lower() in generated_answer.lower():
+            return {
+                "question": question,
+                "answer": self.INSUFFICIENT_INFO,
+                "sources": []
+            }
+
         # Use extractive fallback when the answer has unsupported words.
         if not self._is_answer_supported(generated_answer, chunks):
             generated_answer = self._extractive_fallback(
-                question,
+                retrieval_query or question,
                 chunks
             )
 
