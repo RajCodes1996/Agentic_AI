@@ -4,14 +4,11 @@ from google import genai
 
 from config.settings import settings
 
-
 class LLMClientError(Exception):
     """Base exception for LLM client failures."""
 
-
 class LLMProviderError(LLMClientError):
     """Raised when an LLM provider fails."""
-
 
 class LLMClient:
     """
