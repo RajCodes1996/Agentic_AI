@@ -1,59 +1,90 @@
 
 from src.pipeline.search_pipeline import SearchPipeline
+from src.synthesis.synthesizer import (
+    ResearchSynthesizer,
+    ResearchSynthesisError,
+)
+from src.synthesis.llm_client import LLMProviderError
 from src.search.exceptions import (
     InvalidSearchQueryError,
     SearchProviderError,
 )
-from src.extraction.webpage_extractor import WebpageExtractionError
-from src.extraction.url_validator import UnsafeURLError
 
 
 def main():
 
-    pipeline = SearchPipeline()
-
     query = "Latest developments in Artificial Intelligence"
 
-    print("\nStarting Web Search + Extraction Pipeline...\n")
+    print("\n" + "=" * 70)
+    print("          AI RESEARCH AGENT - LIVE END-TO-END TEST")
+    print("=" * 70)
 
     try:
 
-        # Step 1: Search the web and extract webpage content
+        # STEP 1: Search the web and extract webpage content
+        print("\n[1/3] Searching the web and extracting content...")
+
+        pipeline = SearchPipeline()
+
         results = pipeline.run(
             query=query,
-            max_results=5
+            max_results=3
         )
 
-        # Step 2: Display pipeline results
-        print(f"Query: {query}")
-        print(f"Results Found: {len(results)}")
+        print(f"Search results retrieved: {len(results)}")
+
+        if not results:
+            print("No search results found. Stopping.")
+            return
+
+        # STEP 2: Display source information
+        print("\n[2/3] Preparing research sources...")
 
         for index, result in enumerate(results, start=1):
 
-            print(f"\n{'=' * 60}")
-            print(f"RESULT {index}")
-            print(f"{'=' * 60}")
-
-            print("Title:", result.title)
+            print(f"\nSource {index}: {result.title}")
             print("URL:", result.url)
-            print("Source:", result.source)
-            print("Search Score:", result.score)
-            print("Extraction Status:", result.extraction_status)
+            print("Extraction:", result.extraction_status)
 
-            if result.extraction_status == "success":
+        usable_results = [
+            result for result in results
+            if isinstance(result.content, str)
+            and result.content.strip()
+        ]
 
-                print("\nExtracted Webpage Content:")
-                print(result.content[:700])
+        if not usable_results:
+            print("\nNo usable source content available.")
+            return
 
-            else:
+        # STEP 3: Generate research report using Ollama
+        print("\n[3/3] Generating research report with Ollama...")
 
-                print("\nExtraction Error:", result.extraction_error)
-                print("Fallback Search Snippet:")
-                print(result.content[:300])
+        synthesizer = ResearchSynthesizer()
 
-    except (InvalidSearchQueryError, SearchProviderError) as error:
+        report = synthesizer.synthesize(
+            query=query,
+            research_results=usable_results
+        )
 
-        print("\nSearch failed:", error)
+        print("\n" + "=" * 70)
+        print("                 FINAL RESEARCH REPORT")
+        print("=" * 70)
+
+        print(report)
+
+        print("\n" + "=" * 70)
+        print("             LIVE END-TO-END TEST COMPLETED")
+        print("=" * 70)
+
+    except (
+        InvalidSearchQueryError,
+        SearchProviderError,
+        ResearchSynthesisError,
+        LLMProviderError,
+    ) as error:
+
+        print("\nAGENT EXECUTION FAILED:")
+        print(error)
 
 
 if __name__ == "__main__":
