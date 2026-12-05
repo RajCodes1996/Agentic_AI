@@ -1,12 +1,12 @@
-
 class ResearchContextBuilder:
     """
     Converts search pipeline results into structured
     research context for an LLM.
     """
 
-    MAX_CHARS_PER_SOURCE = 6000
-    MAX_TOTAL_CHARS = 24000
+    # Reduced for faster local (CPU) Ollama inference.
+    MAX_CHARS_PER_SOURCE = 2000
+    MAX_TOTAL_CHARS = 8000
 
     @staticmethod
     def build(research_results):

@@ -1,14 +1,16 @@
-
 import ollama
 from google import genai
 
 from config.settings import settings
 
+
 class LLMClientError(Exception):
     """Base exception for LLM client failures."""
 
+
 class LLMProviderError(LLMClientError):
     """Raised when an LLM provider fails."""
+
 
 class LLMClient:
     """
@@ -62,13 +64,25 @@ class LLMClient:
         try:
 
             if self.ollama_client is None:
+                # Timeout prevents the UI from hanging indefinitely.
                 self.ollama_client = ollama.Client(
-                    host=settings.OLLAMA_BASE_URL
+                    host=settings.OLLAMA_BASE_URL,
+                    timeout=getattr(settings, "OLLAMA_TIMEOUT", 180),
                 )
 
             response = self.ollama_client.generate(
                 model=settings.OLLAMA_MODEL,
                 prompt=prompt,
+                # Keep the model in RAM so later requests skip load time.
+                keep_alive=getattr(settings, "OLLAMA_KEEP_ALIVE", "30m"),
+                options={
+                    # Large enough that the rules at the top of the
+                    # prompt are not silently truncated.
+                    "num_ctx": getattr(settings, "OLLAMA_NUM_CTX", 4096),
+                    # Caps output length: the biggest CPU speed-up.
+                    "num_predict": getattr(settings, "OLLAMA_NUM_PREDICT", 700),
+                    "temperature": 0.2,
+                },
             )
 
             if isinstance(response, dict):
@@ -83,7 +97,7 @@ class LLMClient:
 
         except Exception as error:
             raise LLMProviderError(
-                "Unable to generate a response using Ollama."
+                f"Unable to generate a response using Ollama: {error}"
             ) from error
 
     def _generate_gemini(self, prompt: str) -> str:
@@ -114,5 +128,5 @@ class LLMClient:
 
         except Exception as error:
             raise LLMProviderError(
-                "Unable to generate a response using Gemini."
+                f"Unable to generate a response using Gemini: {error}"
             ) from error

@@ -31,6 +31,9 @@ class Settings:
         "qwen2.5:0.5b"
     )
 
+    OLLAMA_TIMEOUT = int(os.getenv("OLLAMA_TIMEOUT", "120"))
+    OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "8192"))
+    
     # Gemini configuration
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 
