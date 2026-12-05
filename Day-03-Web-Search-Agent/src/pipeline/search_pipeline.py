@@ -1,4 +1,4 @@
-
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from urllib.parse import urlsplit, urlunsplit
 
@@ -9,6 +9,7 @@ from src.extraction.webpage_extractor import (
     WebpageExtractionError,
 )
 from src.extraction.url_validator import UnsafeURLError
+from src.synthesis.source_filter import SourceQualityFilter
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,8 @@ class ResearchResult:
 
 class SearchPipeline:
     """Coordinates search, normalization and webpage extraction."""
+
+    MAX_WORKERS = 4
 
     def __init__(self, search_client=None, extractor=None):
         self.search_client = search_client or WebSearchClient()
@@ -46,6 +49,47 @@ class SearchPipeline:
             "",
         ))
 
+    @staticmethod
+    def _fallback(result, status, error):
+        """Keep the search snippet when the page itself is unusable."""
+
+        return ResearchResult(
+            title=result.title,
+            url=result.url,
+            source=result.source,
+            score=result.score,
+            content=result.content,
+            extraction_status=status,
+            extraction_error=str(error),
+        )
+
+    def _process(self, result) -> ResearchResult:
+        """Extract one page. Never raises, so one bad page can't stop the run."""
+
+        try:
+            page = self.extractor.extract(result.url)
+
+        except (WebpageExtractionError, UnsafeURLError) as error:
+            return self._fallback(result, "failed", error)
+
+        except Exception as error:
+            return self._fallback(result, "failed", error)
+
+        # "Successful" extraction can still be a block or placeholder page.
+        reason = SourceQualityFilter.reason_rejected(page.title, page.text)
+
+        if reason:
+            return self._fallback(result, "fallback_snippet", reason)
+
+        return ResearchResult(
+            title=page.title or result.title,
+            url=page.url,
+            source=result.source,
+            score=result.score,
+            content=page.text,
+            extraction_status="success",
+        )
+
     def run(self, query: str, max_results: int = None) -> list[ResearchResult]:
         """Search the web and enrich results with extracted content."""
 
@@ -56,7 +100,7 @@ class SearchPipeline:
 
         search_results = self.normalizer.normalize(raw_response)
 
-        research_results = []
+        unique_results = []
         seen_urls = set()
 
         for result in search_results:
@@ -67,33 +111,13 @@ class SearchPipeline:
                 continue
 
             seen_urls.add(canonical_url)
+            unique_results.append(result)
 
-            try:
-                page = self.extractor.extract(result.url)
+        if not unique_results:
+            return []
 
-                research_results.append(
-                    ResearchResult(
-                        title=page.title or result.title,
-                        url=page.url,
-                        source=result.source,
-                        score=result.score,
-                        content=page.text,
-                        extraction_status="success",
-                    )
-                )
+        # Pages are fetched in parallel; map() preserves result order.
+        workers = min(self.MAX_WORKERS, len(unique_results))
 
-            except (WebpageExtractionError, UnsafeURLError) as error:
-                # Preserve the search snippet if webpage extraction fails.
-                research_results.append(
-                    ResearchResult(
-                        title=result.title,
-                        url=result.url,
-                        source=result.source,
-                        score=result.score,
-                        content=result.content,
-                        extraction_status="failed",
-                        extraction_error=str(error),
-                    )
-                )
-
-        return research_results
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            return list(pool.map(self._process, unique_results))

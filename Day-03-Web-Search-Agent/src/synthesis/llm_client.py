@@ -22,7 +22,11 @@ class LLMClient:
         self.ollama_client = ollama_client
         self.gemini_client = gemini_client
 
-    def generate(self, prompt: str) -> str:
+    def generate(self, prompt: str, on_token=None) -> str:
+        """
+        Generate text. If on_token is given, it is called with each
+        new piece of text so a UI can show the report as it is written.
+        """
 
         if not isinstance(prompt, str) or not prompt.strip():
             raise LLMClientError("Prompt cannot be empty.")
@@ -30,15 +34,15 @@ class LLMClient:
         provider = settings.LLM_PROVIDER.strip().lower()
 
         if provider == "ollama":
-            return self._generate_ollama(prompt)
+            return self._generate_ollama(prompt, on_token)
 
         if provider == "gemini":
-            return self._generate_gemini(prompt)
+            return self._generate_gemini(prompt, on_token)
 
         if provider == "hybrid":
 
             try:
-                return self._generate_ollama(prompt)
+                return self._generate_ollama(prompt, on_token)
 
             except Exception as local_error:
 
@@ -48,7 +52,7 @@ class LLMClient:
                     ) from local_error
 
                 try:
-                    return self._generate_gemini(prompt)
+                    return self._generate_gemini(prompt, on_token)
 
                 except Exception as gemini_error:
                     raise LLMProviderError(
@@ -59,12 +63,13 @@ class LLMClient:
             f"Unsupported LLM provider: {provider}"
         )
 
-    def _generate_ollama(self, prompt: str) -> str:
+    def _generate_ollama(self, prompt: str, on_token=None) -> str:
 
         try:
 
             if self.ollama_client is None:
-                # Timeout prevents the UI from hanging indefinitely.
+                # With streaming, the timeout applies between chunks,
+                # so slow-but-working generation does not fail.
                 self.ollama_client = ollama.Client(
                     host=settings.OLLAMA_BASE_URL,
                     timeout=getattr(settings, "OLLAMA_TIMEOUT", 180),
@@ -73,24 +78,39 @@ class LLMClient:
             response = self.ollama_client.generate(
                 model=settings.OLLAMA_MODEL,
                 prompt=prompt,
-                # Keep the model in RAM so later requests skip load time.
+                stream=True,
                 keep_alive=getattr(settings, "OLLAMA_KEEP_ALIVE", "30m"),
                 options={
-                    # Large enough that the rules at the top of the
-                    # prompt are not silently truncated.
-                    "num_ctx": getattr(settings, "OLLAMA_NUM_CTX", 4096),
-                    # Caps output length: the biggest CPU speed-up.
-                    "num_predict": getattr(settings, "OLLAMA_NUM_PREDICT", 700),
+                    "num_ctx": getattr(settings, "OLLAMA_NUM_CTX", 2048),
+                    "num_predict": getattr(settings, "OLLAMA_NUM_PREDICT", 350),
+                    "num_thread": getattr(settings, "OLLAMA_NUM_THREAD", 2),
                     "temperature": 0.2,
                 },
             )
 
-            if isinstance(response, dict):
-                generated_text = response.get("response")
+            # Accept both streamed chunks and a single (non-stream) response.
+            if isinstance(response, dict) or hasattr(response, "response"):
+                chunks = [response]
             else:
-                generated_text = getattr(response, "response", None)
+                chunks = response
 
-            if not isinstance(generated_text, str) or not generated_text.strip():
+            parts = []
+
+            for chunk in chunks:
+                if isinstance(chunk, dict):
+                    piece = chunk.get("response")
+                else:
+                    piece = getattr(chunk, "response", None)
+
+                if piece:
+                    parts.append(piece)
+
+                    if on_token:
+                        on_token(piece)
+
+            generated_text = "".join(parts)
+
+            if not generated_text.strip():
                 raise ValueError("Ollama returned an empty response.")
 
             return generated_text.strip()
@@ -100,7 +120,7 @@ class LLMClient:
                 f"Unable to generate a response using Ollama: {error}"
             ) from error
 
-    def _generate_gemini(self, prompt: str) -> str:
+    def _generate_gemini(self, prompt: str, on_token=None) -> str:
 
         try:
 
@@ -123,6 +143,9 @@ class LLMClient:
 
             if not isinstance(generated_text, str) or not generated_text.strip():
                 raise ValueError("Gemini returned an empty response.")
+
+            if on_token:
+                on_token(generated_text)
 
             return generated_text.strip()
 
