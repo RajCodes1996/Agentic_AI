@@ -532,8 +532,8 @@ with st.sidebar:
 st.markdown(
     '<div class="hero">'
     '<div class="hero-title">🔎 Nexus Web Research Agent</div>'
-    '<div class="hero-sub">Evidence-based research reports with source '
-    "citations, built from live web pages.</div>"
+    '<div class="hero-sub">Evidence-based research reports with source'
+    "citations, built from live web pages developed by <b>Rajarshi-Yadav</b>.</div>"
     '<div class="pills"><span class="pill">Live web search</span>'
     '<span class="pill">Source filtering</span>'
     '<span class="pill">Citation validation</span>'
