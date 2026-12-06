@@ -1,0 +1,30 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+pytest-cache-files-*/
+.venv/
+venv/
+.env
+# IDE
+.vscode/
+# Logs
+*.log
+# OS files
+.DS_Store
+Thumbs.db
+.env
+
+# Environment and API key files
+.env
+**/.env
+.env.*
+**/.env.*
+!.env.example
+!**/.env.example
+
+# Common credential and secret files
+*.key
+*.pem
+*secret*
+*credentials*
+service-account*.json
