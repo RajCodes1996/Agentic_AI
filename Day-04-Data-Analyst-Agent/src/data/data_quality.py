@@ -86,12 +86,6 @@ class DataQualityAnalyzer:
                 + ", ".join(map(str, constant_columns))
             )
 
-        if high_cardinality_columns:
-            warnings.append(
-                "High-cardinality columns detected. "
-                "Review whether they represent identifiers or useful features."
-            )
-
         # Final report
         return {
             "total_rows": int(total_rows),
