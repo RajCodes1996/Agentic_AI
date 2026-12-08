@@ -1,2 +1,12 @@
+
+streamlit
+pandas
+numpy
+matplotlib
+seaborn
+openpyxl
+xlrd
+python-dotenv
 groq
 requests
+pytest

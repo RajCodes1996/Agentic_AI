@@ -1,0 +1,1603 @@
+
+import hashlib
+from pathlib import Path
+from numbers import Number
+
+import matplotlib.pyplot as plt
+import pandas as pd
+import streamlit as st
+
+from config.settings import (
+    APP_NAME,
+    APP_VERSION,
+    MAX_UPLOAD_SIZE_MB,
+)
+from src.pipeline.analysis_pipeline import AnalysisPipeline
+
+
+# =========================================================
+# PAGE CONFIGURATION
+# =========================================================
+
+st.set_page_config(
+    page_title=APP_NAME,
+    page_icon="📊",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+
+# =========================================================
+# PREMIUM UI STYLING
+# =========================================================
+
+st.markdown(
+    """
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap');
+
+    :root {
+        --accent: #8B5CF6;
+        --accent-light: #A78BFA;
+        --surface: #171923;
+        --surface-light: #202332;
+        --border: rgba(148, 163, 184, 0.16);
+        --muted: #929AAF;
+    }
+
+    html, body, [class*="css"] {
+        font-family: 'DM Sans', sans-serif;
+    }
+
+    .stApp {
+        background:
+            radial-gradient(
+                circle at 10% 0%,
+                rgba(124, 58, 237, 0.09),
+                transparent 28%
+            ),
+            #0D0F17;
+    }
+
+    .block-container {
+        max-width: 1500px;
+        padding-top: 2rem;
+        padding-bottom: 3rem;
+    }
+
+    /* Sidebar */
+
+    section[data-testid="stSidebar"] {
+        background: #11131D;
+        border-right: 1px solid var(--border);
+    }
+
+    section[data-testid="stSidebar"] .block-container {
+        padding-top: 1.5rem;
+    }
+
+    /* Header */
+
+    .brand-header {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-bottom: 8px;
+    }
+
+    .brand-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 48px;
+        height: 48px;
+        border-radius: 15px;
+        background: linear-gradient(135deg, #7C3AED, #4F46E5);
+        font-size: 24px;
+        box-shadow: 0 8px 30px rgba(124, 58, 237, 0.28);
+    }
+
+    .brand-title {
+        font-size: 1.8rem;
+        font-weight: 800;
+        letter-spacing: -1px;
+        color: #F8FAFC;
+        margin: 0;
+    }
+
+    .brand-subtitle {
+        color: #929AAF;
+        font-size: 0.92rem;
+        margin-top: 5px;
+        margin-bottom: 28px;
+    }
+
+    .eyebrow {
+        color: #A78BFA;
+        font-size: 0.72rem;
+        font-weight: 800;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        margin-bottom: 9px;
+    }
+
+    .page-heading {
+        font-size: 1.65rem;
+        font-weight: 800;
+        letter-spacing: -0.7px;
+        color: #F8FAFC;
+        margin-bottom: 5px;
+    }
+
+    .page-description {
+        color: var(--muted);
+        font-size: 0.94rem;
+        margin-bottom: 1.6rem;
+    }
+
+    /* Section headings */
+
+    .section-heading {
+        font-size: 1.12rem;
+        font-weight: 700;
+        color: #F1F5F9;
+        margin: 1rem 0 0.75rem 0;
+    }
+
+    /* Metric cards */
+
+    div[data-testid="stMetric"] {
+        background: linear-gradient(
+            145deg,
+            rgba(30, 34, 49, 0.95),
+            rgba(22, 25, 37, 0.95)
+        );
+        border: 1px solid var(--border);
+        border-radius: 15px;
+        padding: 18px 18px 15px 18px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+    }
+
+    div[data-testid="stMetricLabel"] {
+        color: #A5AEC0;
+        font-size: 0.82rem;
+        font-weight: 600;
+    }
+
+    div[data-testid="stMetricValue"] {
+        color: #F8FAFC;
+        font-size: 1.7rem;
+        font-weight: 800;
+    }
+
+    /* Tabs */
+
+    .stTabs [data-baseweb="tab-list"] {
+        gap: 5px;
+        background: rgba(25, 28, 41, 0.85);
+        padding: 7px;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        flex-wrap: wrap;
+    }
+
+    .stTabs [data-baseweb="tab"] {
+        border-radius: 9px;
+        color: #A5AEC0;
+        font-weight: 600;
+        padding: 9px 13px;
+    }
+
+    .stTabs [aria-selected="true"] {
+        background: #29233F !important;
+        color: #C4B5FD !important;
+    }
+
+    /* Buttons */
+
+    .stButton > button {
+        border-radius: 10px;
+        font-weight: 650;
+        border: 1px solid var(--border);
+        transition: all 0.2s ease;
+    }
+
+    .stButton > button[kind="primary"],
+    .stFormSubmitButton > button {
+        background: linear-gradient(135deg, #7C3AED, #5B4BE8);
+        border: none;
+        color: white;
+    }
+
+    .stButton > button:hover {
+        border-color: #8B5CF6;
+        color: #C4B5FD;
+    }
+
+    /* Inputs */
+
+    .stTextInput input,
+    .stTextArea textarea,
+    .stSelectbox div[data-baseweb="select"] {
+        border-radius: 10px;
+    }
+
+    /* Cards */
+
+    .feature-card {
+        background: linear-gradient(
+            145deg,
+            rgba(30, 34, 49, 0.96),
+            rgba(20, 23, 34, 0.96)
+        );
+        border: 1px solid var(--border);
+        border-radius: 17px;
+        padding: 22px;
+        min-height: 180px;
+    }
+
+    .feature-icon {
+        font-size: 1.7rem;
+        margin-bottom: 14px;
+    }
+
+    .feature-title {
+        font-size: 1.02rem;
+        font-weight: 750;
+        color: #F8FAFC;
+        margin-bottom: 7px;
+    }
+
+    .feature-description {
+        font-size: 0.86rem;
+        color: #929AAF;
+        line-height: 1.6;
+    }
+
+    .hero-card {
+        background:
+            radial-gradient(
+                circle at 90% 10%,
+                rgba(139, 92, 246, 0.23),
+                transparent 35%
+            ),
+            linear-gradient(135deg, #1B1D2B, #171923);
+        border: 1px solid rgba(139, 92, 246, 0.27);
+        border-radius: 20px;
+        padding: 30px;
+        margin: 15px 0 25px 0;
+    }
+
+    .hero-title {
+        color: #F8FAFC;
+        font-size: 2rem;
+        font-weight: 800;
+        letter-spacing: -1px;
+        margin-bottom: 10px;
+    }
+
+    .hero-text {
+        color: #A5AEC0;
+        font-size: 0.98rem;
+        line-height: 1.7;
+        max-width: 700px;
+    }
+
+    .status-pill {
+        display: inline-block;
+        border: 1px solid rgba(139, 92, 246, 0.35);
+        background: rgba(139, 92, 246, 0.12);
+        color: #C4B5FD;
+        border-radius: 30px;
+        padding: 5px 12px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        margin-bottom: 14px;
+    }
+
+    .insight-card {
+        background: linear-gradient(
+            145deg,
+            rgba(30, 34, 49, 0.95),
+            rgba(22, 25, 37, 0.95)
+        );
+        border: 1px solid var(--border);
+        border-radius: 15px;
+        padding: 19px;
+        margin-bottom: 12px;
+    }
+
+    .insight-label {
+        color: #A78BFA;
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 1.2px;
+        font-weight: 800;
+        margin-bottom: 7px;
+    }
+
+    .insight-body {
+        color: #E2E8F0;
+        font-size: 0.91rem;
+        line-height: 1.65;
+    }
+
+    .developer-footer {
+        text-align: center;
+        color: #7F899D;
+        font-size: 0.82rem;
+        line-height: 1.9;
+        padding-top: 20px;
+    }
+
+    div[data-testid="stChatMessage"] {
+        background: rgba(27, 30, 44, 0.75);
+        border: 1px solid var(--border);
+        border-radius: 15px;
+        padding: 15px;
+        margin-bottom: 12px;
+    }
+
+    div[data-testid="stExpander"] {
+        border: 1px solid var(--border);
+        border-radius: 12px;
+    }
+
+    hr {
+        border-color: var(--border);
+    }
+
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+# =========================================================
+# SESSION STATE
+# =========================================================
+
+DEFAULTS = {
+    "pipeline": None,
+    "analysis_result": None,
+    "uploaded_file_hash": None,
+    "query_messages": [],
+    "pending_query": None,
+}
+
+for key, value in DEFAULTS.items():
+    if key not in st.session_state:
+        st.session_state[key] = value
+
+if st.session_state.pipeline is None:
+    st.session_state.pipeline = AnalysisPipeline()
+
+
+# =========================================================
+# HELPER FUNCTIONS
+# =========================================================
+
+def format_number(value):
+    """Format numerical values for display."""
+    if isinstance(value, Number):
+        try:
+            if pd.isna(value):
+                return "N/A"
+        except (TypeError, ValueError):
+            pass
+
+        if isinstance(value, float):
+            return f"{value:,.2f}"
+
+        return f"{value:,}"
+
+    return str(value)
+
+
+def display_dictionary_table(data, index_name="Column"):
+    """Display dictionary data as a readable table."""
+    if not data:
+        st.info("No information available.")
+        return
+
+    table = pd.DataFrame.from_dict(data, orient="index")
+    table.index.name = index_name
+
+    st.dataframe(
+        table,
+        use_container_width=True,
+    )
+
+
+def display_chart(figure):
+    """Render and close a Matplotlib figure."""
+    if figure is not None:
+        st.pyplot(figure, use_container_width=True)
+        plt.close(figure)
+
+
+def get_numeric_columns(dataframe):
+    """Get numerical columns."""
+    return dataframe.select_dtypes(include="number").columns.tolist()
+
+
+def page_intro(eyebrow, heading, description):
+    """Render a consistent section heading."""
+    st.markdown(
+        f"""
+        <div class="eyebrow">{eyebrow}</div>
+        <div class="page-heading">{heading}</div>
+        <div class="page-description">{description}</div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def make_query_answer(execution):
+    """Build a readable answer from deterministic query results."""
+    if execution.get("status") != "success":
+        return execution.get(
+            "message",
+            "I could not execute that query.",
+        )
+
+    operation = execution.get("operation")
+    column = execution.get("column")
+    value = execution.get("result")
+
+    if operation == "max":
+        return (
+            f"The highest value in **{column}** is "
+            f"**{format_number(value)}**."
+        )
+
+    if operation == "min":
+        return (
+            f"The lowest value in **{column}** is "
+            f"**{format_number(value)}**."
+        )
+
+    if operation == "mean":
+        return (
+            f"The average value of **{column}** is "
+            f"**{format_number(value)}**."
+        )
+
+    if operation == "median":
+        return (
+            f"The median value of **{column}** is "
+            f"**{format_number(value)}**."
+        )
+
+    if operation == "sum":
+        return (
+            f"The total of **{column}** is "
+            f"**{format_number(value)}**."
+        )
+
+    if operation == "count":
+        return (
+            f"There are **{format_number(value)}** "
+            f"non-missing values in **{column}**."
+        )
+
+    return execution.get(
+        "message",
+        "Analysis completed successfully.",
+    )
+
+
+def execute_user_query(user_query, dataframe):
+    """Run a query and prepare its display information."""
+    query_result = st.session_state.pipeline.run_query(
+        user_query,
+        dataframe,
+    )
+
+    instructions = query_result["instructions"]
+    execution = query_result["execution"]
+
+    answer = make_query_answer(execution)
+
+    records = execution.get("matched_records")
+
+    # Fallback for older executor implementations.
+    if (
+        records is None
+        and execution.get("status") == "success"
+        and execution.get("operation") in {"max", "min"}
+    ):
+        column = execution.get("column")
+
+        if column in dataframe.columns:
+            value = execution.get("result")
+            records = dataframe.loc[
+                dataframe[column].eq(value)
+            ].copy()
+
+    result = execution.get("result")
+
+    return {
+        "answer": answer,
+        "instructions": instructions,
+        "execution": execution,
+        "records": records,
+        "table_result": (
+            result if isinstance(result, pd.DataFrame) else None
+        ),
+    }
+
+
+def render_query_result(message):
+    """Render detailed information attached to a query response."""
+    instructions = message.get("instructions", {})
+    execution = message.get("execution", {})
+    records = message.get("records")
+    table_result = message.get("table_result")
+
+    with st.expander("View query interpretation"):
+        st.json(instructions)
+
+    with st.expander("View execution details"):
+        st.json(
+            {
+                "status": execution.get("status"),
+                "operation": execution.get("operation"),
+                "column": execution.get("column"),
+                "message": execution.get("message"),
+            }
+        )
+
+    if isinstance(records, pd.DataFrame) and not records.empty:
+        st.markdown("**Matching records**")
+        st.dataframe(
+            records,
+            use_container_width=True,
+            hide_index=True,
+        )
+
+    if isinstance(table_result, pd.DataFrame):
+        st.markdown("**Detailed results**")
+        st.dataframe(
+            table_result,
+            use_container_width=True,
+            hide_index=True,
+        )
+
+
+def render_query_chat(dataframe):
+    """Display the conversational data analyst interface."""
+
+    st.markdown(
+        """
+        <div class="hero-card">
+            <div class="status-pill">✦ YOUR AI DATA ANALYST</div>
+            <div class="hero-title">Let's talk about your data.</div>
+            <div class="hero-text">
+                Ask questions in natural language. Get analytical
+                answers, explore matching records and understand
+                what your dataset is telling you.
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.markdown(
+        f"""
+        <div class="status-pill">
+            ● Dataset connected: {len(dataframe):,} rows ·
+            {len(dataframe.columns):,} columns
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.markdown("#### Try asking")
+
+    suggestions = [
+        "What is the average Sales?",
+        "What is the highest Profit?",
+        "What is the total Revenue?",
+        "Show the top 5 Sales.",
+    ]
+
+    suggestion_columns = st.columns(4)
+
+    for index, suggestion in enumerate(suggestions):
+        with suggestion_columns[index]:
+            if st.button(
+                suggestion,
+                key=f"query_suggestion_{index}",
+                use_container_width=True,
+            ):
+                st.session_state.pending_query = suggestion
+
+    st.divider()
+
+    # Conversation history
+    for message in st.session_state.query_messages:
+
+        with st.chat_message(
+            message["role"],
+            avatar="✦" if message["role"] == "assistant" else "👤",
+        ):
+            st.markdown(message["content"])
+
+            if message["role"] == "assistant" and message.get("details"):
+                render_query_result(message["details"])
+
+    # Input
+    typed_query = st.chat_input(
+        "Ask something about your dataset...",
+    )
+
+    user_query = typed_query or st.session_state.pending_query
+
+    if user_query:
+        st.session_state.pending_query = None
+
+        st.session_state.query_messages.append(
+            {
+                "role": "user",
+                "content": user_query,
+            }
+        )
+
+        with st.chat_message("user", avatar="👤"):
+            st.markdown(user_query)
+
+        with st.chat_message("assistant", avatar="✦"):
+
+            with st.spinner("Analyzing your dataset..."):
+                try:
+                    query_data = execute_user_query(
+                        user_query,
+                        dataframe,
+                    )
+
+                    answer = query_data["answer"]
+
+                    st.markdown(answer)
+
+                    render_query_result(query_data)
+
+                    st.session_state.query_messages.append(
+                        {
+                            "role": "assistant",
+                            "content": answer,
+                            "details": query_data,
+                        }
+                    )
+
+                except Exception as error:
+                    error_message = (
+                        f"I couldn't process that question: {error}"
+                    )
+
+                    st.error(error_message)
+
+                    st.session_state.query_messages.append(
+                        {
+                            "role": "assistant",
+                            "content": error_message,
+                        }
+                    )
+
+
+# =========================================================
+# HEADER
+# =========================================================
+
+st.markdown(
+    f"""
+    <div class="brand-header">
+        <div class="brand-icon">📊</div>
+        <div>
+            <div class="brand-title">{APP_NAME}</div>
+            <div style="color:#929AAF;font-size:0.78rem;">
+                INTELLIGENCE WORKSPACE · VERSION {APP_VERSION}
+            </div>
+        </div>
+    </div>
+    <div class="brand-subtitle">
+        Turn raw data into clarity, insights and intelligent decisions.
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+# =========================================================
+# SIDEBAR
+# =========================================================
+
+with st.sidebar:
+
+    st.markdown("## ✦ Workspace")
+    st.caption("Your personal data intelligence platform")
+
+    st.divider()
+
+    st.markdown("### Dataset")
+
+    uploaded_file = st.file_uploader(
+        "Upload your dataset",
+        type=["csv", "xlsx", "xls"],
+        help=f"Maximum file size: {MAX_UPLOAD_SIZE_MB} MB",
+    )
+
+    if uploaded_file is not None:
+        st.success("Dataset selected")
+
+    st.divider()
+
+    st.markdown("### Preferences")
+
+    enable_ai = st.checkbox(
+        "Generate AI insights",
+        value=True,
+        help="Uses Groq first and Ollama as fallback.",
+    )
+
+    enable_report = st.checkbox(
+        "Generate HTML report",
+        value=True,
+    )
+
+    st.divider()
+
+    st.markdown("### System information")
+
+    st.caption(f"Application version: {APP_VERSION}")
+    st.caption("Primary AI: Groq")
+    st.caption("Fallback AI: Ollama")
+    st.caption(f"Maximum upload: {MAX_UPLOAD_SIZE_MB} MB")
+
+    st.divider()
+
+    st.caption("Built for exploring data intelligently.")
+
+
+# =========================================================
+# EMPTY STATE
+# =========================================================
+
+if uploaded_file is None:
+
+    st.session_state.analysis_result = None
+    st.session_state.uploaded_file_hash = None
+    st.session_state.query_messages = []
+    st.session_state.pending_query = None
+
+    st.markdown(
+        """
+        <div class="hero-card">
+            <div class="status-pill">✦ AI-POWERED DATA ANALYTICS</div>
+            <div class="hero-title">
+                Your data has a story.<br>
+                Let's discover it.
+            </div>
+            <div class="hero-text">
+                Upload a dataset and let your AI Data Analyst
+                profile information, uncover patterns, identify
+                data-quality issues and generate intelligent insights.
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.markdown("### Everything you need to understand your data")
+
+    feature_columns = st.columns(3)
+
+    features = [
+        (
+            "🔍",
+            "Data profiling",
+            "Explore columns, data types, statistical summaries and dataset structure.",
+        ),
+        (
+            "🛡️",
+            "Data quality",
+            "Identify missing values, duplicates, constant columns and potential issues.",
+        ),
+        (
+            "📈",
+            "Exploratory analysis",
+            "Discover distributions, relationships, correlations and patterns.",
+        ),
+        (
+            "✦",
+            "AI data analyst",
+            "Ask questions in natural language and receive contextual analytical answers.",
+        ),
+        (
+            "🧠",
+            "AI insights",
+            "Generate intelligent explanations and practical recommendations from computed results.",
+        ),
+        (
+            "📄",
+            "Analysis reports",
+            "Create downloadable HTML reports containing your analysis.",
+        ),
+    ]
+
+    for index, (icon, title, description) in enumerate(features):
+        with feature_columns[index % 3]:
+            st.markdown(
+                f"""
+                <div class="feature-card">
+                    <div class="feature-icon">{icon}</div>
+                    <div class="feature-title">{title}</div>
+                    <div class="feature-description">
+                        {description}
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+        if index % 3 == 2:
+            feature_columns = st.columns(3)
+
+
+# =========================================================
+# UPLOADED DATASET
+# =========================================================
+
+else:
+
+    uploaded_bytes = uploaded_file.getvalue()
+
+    current_file_hash = hashlib.sha256(
+        uploaded_bytes
+    ).hexdigest()
+
+    if current_file_hash != st.session_state.uploaded_file_hash:
+
+        st.session_state.analysis_result = None
+        st.session_state.uploaded_file_hash = current_file_hash
+        st.session_state.query_messages = []
+        st.session_state.pending_query = None
+
+    st.markdown(
+        """
+        <div class="eyebrow">WORKSPACE / DATASET</div>
+        <div class="page-heading">Dataset workspace</div>
+        <div class="page-description">
+            Your dataset is ready. Run the analysis to unlock your
+            complete intelligence workspace.
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    file_col1, file_col2, file_col3 = st.columns([3, 1, 1])
+
+    with file_col1:
+        st.markdown(f"**📁 {uploaded_file.name}**")
+        st.caption(
+            f"{len(uploaded_bytes) / (1024 * 1024):.2f} MB"
+        )
+
+    with file_col2:
+        st.markdown(
+            '<div class="status-pill">● FILE READY</div>',
+            unsafe_allow_html=True,
+        )
+
+    with file_col3:
+        st.caption("CSV · XLSX · XLS")
+
+    run_analysis = st.button(
+        "✦  Run complete analysis",
+        type="primary",
+        use_container_width=True,
+    )
+
+    if run_analysis:
+
+        try:
+            with st.spinner(
+                "Your data analyst is examining the dataset..."
+            ):
+
+                uploaded_file.seek(0)
+
+                result = st.session_state.pipeline.analyze(
+                    file=uploaded_file,
+                    generate_insights=enable_ai,
+                    generate_report=enable_report,
+                )
+
+                st.session_state.analysis_result = result
+                st.session_state.query_messages = []
+
+            st.success("Your dataset analysis is complete.")
+
+        except Exception as error:
+            st.session_state.analysis_result = None
+            st.error(f"Analysis failed: {error}")
+
+    # =====================================================
+    # ANALYSIS RESULTS
+    # =====================================================
+
+    result = st.session_state.analysis_result
+
+    if result is not None:
+
+        dataframe = result["dataframe"]
+        profile = result["profile"]
+        quality = result["quality"]
+        eda = result["eda"]
+        insights = result.get("insights")
+        report_html = result.get("report_html")
+
+        st.divider()
+
+        # -------------------------------------------------
+        # OVERVIEW
+        # -------------------------------------------------
+
+        page_intro(
+            "YOUR DATA AT A GLANCE",
+            "Analytics overview",
+            "A snapshot of the structure, size and quality of your dataset.",
+        )
+
+        metric_columns = st.columns(5)
+
+        metrics = [
+            ("Total rows", format_number(profile["total_rows"])),
+            ("Total columns", format_number(profile["total_columns"])),
+            (
+                "Missing values",
+                format_number(quality["total_missing_values"]),
+            ),
+            (
+                "Duplicate rows",
+                format_number(quality["duplicate_rows"]),
+            ),
+            (
+                "Memory usage",
+                f'{profile["memory_usage_mb"]:.2f} MB',
+            ),
+        ]
+
+        for index, (label, value) in enumerate(metrics):
+            with metric_columns[index]:
+                st.metric(label, value)
+
+        st.caption(
+            f'● Data quality: {quality["quality_status"]}'
+        )
+
+        st.divider()
+
+        # -------------------------------------------------
+        # MAIN NAVIGATION
+        # -------------------------------------------------
+
+        tabs = st.tabs(
+            [
+                "Overview",
+                "Profiling",
+                "Data quality",
+                "EDA",
+                "Visualizations",
+                "✦ Ask Your Data",
+                "✦ AI Insights",
+                "Reports",
+            ]
+        )
+
+        # =================================================
+        # TAB 1: DATA PREVIEW
+        # =================================================
+
+        with tabs[0]:
+
+            page_intro(
+                "DATA EXPLORER",
+                "Dataset preview",
+                "Inspect your uploaded records and understand each column.",
+            )
+
+            st.dataframe(
+                dataframe.head(100),
+                use_container_width=True,
+                height=420,
+            )
+
+            st.caption(
+                f"Showing up to 100 of {len(dataframe):,} rows."
+            )
+
+            st.markdown("#### Column information")
+
+            column_information = pd.DataFrame(
+                {
+                    "Column": dataframe.columns,
+                    "Data type": dataframe.dtypes.astype(str).values,
+                    "Non-null values": dataframe.count().values,
+                    "Missing values": dataframe.isna().sum().values,
+                    "Unique values": dataframe.nunique().values,
+                }
+            )
+
+            st.dataframe(
+                column_information,
+                use_container_width=True,
+                hide_index=True,
+            )
+
+        # =================================================
+        # TAB 2: PROFILING
+        # =================================================
+
+        with tabs[1]:
+
+            page_intro(
+                "UNDERSTAND YOUR DATA",
+                "Data profiling",
+                "Explore the statistical characteristics of your columns.",
+            )
+
+            type_col1, type_col2, type_col3 = st.columns(3)
+
+            with type_col1:
+                st.metric(
+                    "Numerical columns",
+                    len(profile["numerical_columns"]),
+                )
+
+            with type_col2:
+                st.metric(
+                    "Categorical columns",
+                    len(profile["categorical_columns"]),
+                )
+
+            with type_col3:
+                st.metric(
+                    "Datetime columns",
+                    len(profile["datetime_columns"]),
+                )
+
+            with st.expander("Numerical summary", expanded=True):
+                display_dictionary_table(
+                    profile["numerical_summary"]
+                )
+
+            with st.expander("Categorical summary"):
+                display_dictionary_table(
+                    profile["categorical_summary"]
+                )
+
+        # =================================================
+        # TAB 3: DATA QUALITY
+        # =================================================
+
+        with tabs[2]:
+
+            page_intro(
+                "TRUST YOUR DATA",
+                "Data quality assessment",
+                "Identify missing information and potential dataset issues.",
+            )
+
+            status = str(
+                quality["quality_status"]
+            ).lower()
+
+            if "good" in status or "excellent" in status:
+                st.success(
+                    f'Quality status: {quality["quality_status"]}'
+                )
+            elif "poor" in status or "critical" in status:
+                st.error(
+                    f'Quality status: {quality["quality_status"]}'
+                )
+            else:
+                st.warning(
+                    f'Quality status: {quality["quality_status"]}'
+                )
+
+            st.markdown("#### Missing values")
+
+            display_dictionary_table(
+                quality["missing_values"]
+            )
+
+            quality_col1, quality_col2 = st.columns(2)
+
+            with quality_col1:
+                st.markdown("#### Constant columns")
+                st.write(
+                    quality.get("constant_columns", [])
+                    or "None detected"
+                )
+
+            with quality_col2:
+                st.markdown("#### High-cardinality columns")
+                st.write(
+                    quality.get("high_cardinality_columns", [])
+                    or "None detected"
+                )
+
+            st.markdown("#### Quality warnings")
+
+            warnings = quality.get("warnings", [])
+
+            if warnings:
+                for warning in warnings:
+                    st.warning(str(warning))
+            else:
+                st.success("No quality warnings reported.")
+
+        # =================================================
+        # TAB 4: EDA
+        # =================================================
+
+        with tabs[3]:
+
+            page_intro(
+                "DISCOVER PATTERNS",
+                "Exploratory data analysis",
+                "Understand distributions, categories and numerical relationships.",
+            )
+
+            st.markdown("#### Numerical analysis")
+
+            display_dictionary_table(
+                eda.get("numerical_analysis", {})
+            )
+
+            st.markdown("#### Categorical analysis")
+
+            display_dictionary_table(
+                eda.get("categorical_analysis", {})
+            )
+
+            st.markdown("#### Automated observations")
+
+            eda_insights = eda.get("insights", [])
+
+            if eda_insights:
+                for observation in eda_insights:
+                    st.info(str(observation))
+            else:
+                st.info("No automated observations available.")
+
+            st.markdown("#### Correlation analysis")
+
+            correlation = eda.get("correlation_analysis", {})
+
+            if correlation:
+                correlation_df = pd.DataFrame(correlation)
+
+                st.dataframe(
+                    correlation_df,
+                    use_container_width=True,
+                )
+            else:
+                st.info(
+                    "Correlation analysis is unavailable for this dataset."
+                )
+
+        # =================================================
+        # TAB 5: VISUALIZATIONS
+        # =================================================
+
+        with tabs[4]:
+
+            page_intro(
+                "VISUAL DATA EXPLORATION",
+                "Visualizations",
+                "Create charts to explore your dataset from different perspectives.",
+            )
+
+            numeric_columns = get_numeric_columns(dataframe)
+            all_columns = dataframe.columns.tolist()
+
+            chart_type = st.selectbox(
+                "Choose visualization",
+                [
+                    "Histogram",
+                    "Bar chart",
+                    "Box plot",
+                    "Scatter plot",
+                    "Correlation heatmap",
+                ],
+            )
+
+            try:
+                figure = None
+
+                if chart_type == "Histogram":
+
+                    if not numeric_columns:
+                        st.warning("No numerical columns available.")
+                    else:
+                        selected_column = st.selectbox(
+                            "Select numerical column",
+                            numeric_columns,
+                        )
+
+                        bins = st.slider(
+                            "Number of bins",
+                            5,
+                            100,
+                            30,
+                        )
+
+                        if st.button("Generate histogram"):
+                            figure = (
+                                st.session_state.pipeline
+                                .create_visualization(
+                                    "histogram",
+                                    dataframe,
+                                    column=selected_column,
+                                    bins=bins,
+                                )
+                            )
+
+                elif chart_type == "Bar chart":
+
+                    selected_column = st.selectbox(
+                        "Select column",
+                        all_columns,
+                    )
+
+                    top_n = st.slider(
+                        "Number of categories",
+                        3,
+                        30,
+                        10,
+                    )
+
+                    if st.button("Generate bar chart"):
+                        figure = (
+                            st.session_state.pipeline
+                            .create_visualization(
+                                "bar",
+                                dataframe,
+                                column=selected_column,
+                                top_n=top_n,
+                            )
+                        )
+
+                elif chart_type == "Box plot":
+
+                    if not numeric_columns:
+                        st.warning("No numerical columns available.")
+                    else:
+                        selected_column = st.selectbox(
+                            "Select numerical column",
+                            numeric_columns,
+                        )
+
+                        if st.button("Generate box plot"):
+                            figure = (
+                                st.session_state.pipeline
+                                .create_visualization(
+                                    "box",
+                                    dataframe,
+                                    column=selected_column,
+                                )
+                            )
+
+                elif chart_type == "Scatter plot":
+
+                    if len(numeric_columns) < 2:
+                        st.warning(
+                            "At least two numerical columns are required."
+                        )
+                    else:
+                        x_column = st.selectbox(
+                            "X-axis",
+                            numeric_columns,
+                        )
+
+                        y_options = [
+                            column
+                            for column in numeric_columns
+                            if column != x_column
+                        ]
+
+                        y_column = st.selectbox(
+                            "Y-axis",
+                            y_options,
+                        )
+
+                        if st.button("Generate scatter plot"):
+                            figure = (
+                                st.session_state.pipeline
+                                .create_visualization(
+                                    "scatter",
+                                    dataframe,
+                                    x_column=x_column,
+                                    y_column=y_column,
+                                )
+                            )
+
+                elif chart_type == "Correlation heatmap":
+
+                    if len(numeric_columns) < 2:
+                        st.warning(
+                            "At least two numerical columns are required."
+                        )
+                    else:
+                        selected_columns = st.multiselect(
+                            "Select columns",
+                            numeric_columns,
+                            default=numeric_columns[
+                                :min(10, len(numeric_columns))
+                            ],
+                        )
+
+                        if st.button("Generate correlation heatmap"):
+
+                            if len(selected_columns) < 2:
+                                st.warning(
+                                    "Select at least two columns."
+                                )
+                            else:
+                                figure = (
+                                    st.session_state.pipeline
+                                    .create_visualization(
+                                        "correlation_heatmap",
+                                        dataframe,
+                                        columns=selected_columns,
+                                    )
+                                )
+
+                if figure is not None:
+                    display_chart(figure)
+
+            except Exception as error:
+                st.error(
+                    f"Unable to generate visualization: {error}"
+                )
+
+        # =================================================
+        # TAB 6: ASK YOUR DATA
+        # =================================================
+
+        with tabs[5]:
+
+            page_intro(
+                "CONVERSATIONAL ANALYTICS",
+                "Ask Your Data",
+                "Your dataset is connected. Ask a question and let your analyst do the calculations.",
+            )
+
+            render_query_chat(dataframe)
+
+        # =================================================
+        # TAB 7: AI INSIGHTS
+        # =================================================
+
+        with tabs[6]:
+
+            page_intro(
+                "INTELLIGENCE BRIEFING",
+                "AI Insights",
+                "An intelligent explanation of your dataset, grounded in computed analytical results.",
+            )
+
+            if insights is None:
+
+                st.markdown(
+                    """
+                    <div class="hero-card">
+                        <div class="status-pill">AI BRIEFING NOT GENERATED</div>
+                        <div class="hero-title">
+                            Your intelligence briefing is waiting.
+                        </div>
+                        <div class="hero-text">
+                            Enable AI insights in the sidebar and run
+                            the analysis again to generate an
+                            intelligent briefing.
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+
+            else:
+
+                insight_status = insights.get("status")
+
+                provider = insights.get(
+                    "provider",
+                    "Unknown",
+                )
+
+                fallback_used = insights.get(
+                    "fallback_used",
+                    False,
+                )
+
+                if insight_status == "success":
+
+                    st.markdown(
+                        f"""
+                        <div class="hero-card">
+                            <div class="status-pill">
+                                ● INTELLIGENCE GENERATED
+                            </div>
+                            <div class="hero-title">
+                                Your data, explained.
+                            </div>
+                            <div class="hero-text">
+                                Your AI analyst has reviewed the
+                                computed analysis and generated
+                                an evidence-grounded briefing.
+                            </div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+
+                    provider_col, fallback_col = st.columns(2)
+
+                    with provider_col:
+                        st.markdown(
+                            f"""
+                            <div class="insight-card">
+                                <div class="insight-label">
+                                    AI PROVIDER
+                                </div>
+                                <div class="insight-body">
+                                    ✦ {provider}
+                                </div>
+                            </div>
+                            """,
+                            unsafe_allow_html=True,
+                        )
+
+                    with fallback_col:
+                        st.markdown(
+                            f"""
+                            <div class="insight-card">
+                                <div class="insight-label">
+                                    PROVIDER STATUS
+                                </div>
+                                <div class="insight-body">
+                                    {"Fallback provider used" if fallback_used else "Primary provider used"}
+                                </div>
+                            </div>
+                            """,
+                            unsafe_allow_html=True,
+                        )
+
+                    generated_text = insights.get(
+                        "generated_insights",
+                        "",
+                    )
+
+                    st.markdown("#### ✦ Executive analysis")
+
+                    if generated_text:
+                        with st.container(border=True):
+                            st.markdown(generated_text)
+                    else:
+                        st.info(
+                            "The LLM did not return additional insights."
+                        )
+
+                else:
+
+                    st.warning(
+                        "AI insight generation is currently unavailable."
+                    )
+
+                    st.caption(
+                        "Your deterministic analysis results remain available."
+                    )
+
+                observations = insights.get(
+                    "observations",
+                    [],
+                )
+
+                st.divider()
+
+                st.markdown("#### Computed observations")
+
+                if observations:
+
+                    observation_columns = st.columns(2)
+
+                    for index, observation in enumerate(observations):
+
+                        with observation_columns[index % 2]:
+                            st.markdown(
+                                f"""
+                                <div class="insight-card">
+                                    <div class="insight-label">
+                                        DATA OBSERVATION {index + 1}
+                                    </div>
+                                    <div class="insight-body">
+                                        {str(observation)}
+                                    </div>
+                                </div>
+                                """,
+                                unsafe_allow_html=True,
+                            )
+
+                else:
+                    st.info(
+                        "No computed observations are available."
+                    )
+
+        # =================================================
+        # TAB 8: REPORTS
+        # =================================================
+
+        with tabs[7]:
+
+            page_intro(
+                "EXPORT YOUR WORK",
+                "Analysis reports",
+                "Download a self-contained report of your dataset analysis.",
+            )
+
+            if report_html:
+
+                st.markdown(
+                    """
+                    <div class="hero-card">
+                        <div class="status-pill">● REPORT READY</div>
+                        <div class="hero-title">
+                            Your analysis is ready to export.
+                        </div>
+                        <div class="hero-text">
+                            Download your HTML report and open it
+                            in any modern web browser.
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+
+                st.download_button(
+                    label="⬇️  Download HTML report",
+                    data=report_html.encode("utf-8"),
+                    file_name=(
+                        f"{Path(uploaded_file.name).stem}_analysis_report.html"
+                    ),
+                    mime="text/html",
+                    use_container_width=True,
+                    type="primary",
+                )
+
+            else:
+
+                st.info(
+                    "Report generation was disabled. "
+                    "Enable it in the sidebar and run analysis again."
+                )
+
+
+# =========================================================
+# FOOTER
+# =========================================================
+
+st.divider()
+
+st.markdown(
+    """
+    <div class="developer-footer">
+        <strong>AI Data Analyst Agent</strong><br>
+        Built with Python · Pandas · Streamlit · Groq · Ollama<br>
+        Developed by @Rajarshi-Yadav
+        (IT Engineer, Computer Science Teacher)
+    </div>
+    """,
+    unsafe_allow_html=True,
+)

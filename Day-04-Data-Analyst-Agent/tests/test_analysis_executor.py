@@ -1,4 +1,3 @@
-
 import pandas as pd
 import pytest
 
@@ -245,3 +244,37 @@ def test_original_dataframe_is_not_modified(sample_dataframe):
     )
 
     pd.testing.assert_frame_equal(sample_dataframe, original)
+
+
+def test_max_returns_matching_records(sample_dataframe):
+    result = AnalysisExecutor.execute(
+        make_instruction("max", "Salary"),
+        sample_dataframe,
+    )
+    assert result["status"] == "success"
+    assert result["result"] == 50000
+    matched = result["matched_records"]
+    assert isinstance(matched, pd.DataFrame)
+    assert matched.iloc[0]["Employee"] == "Priya"
+    assert matched.iloc[0]["Salary"] == 50000
+
+
+def test_min_returns_matching_records(sample_dataframe):
+    result = AnalysisExecutor.execute(
+        make_instruction("min", "Salary"),
+        sample_dataframe,
+    )
+    assert result["status"] == "success"
+    assert result["result"] == 30000
+    matched = result["matched_records"]
+    assert matched.iloc[0]["Employee"] == "Amit"
+
+
+def test_max_returns_all_tied_records(sample_dataframe):
+    sample_dataframe.loc[1, "Salary"] = 50000
+    result = AnalysisExecutor.execute(
+        make_instruction("max", "Salary"),
+        sample_dataframe,
+    )
+    assert result["status"] == "success"
+    assert len(result["matched_records"]) == 2

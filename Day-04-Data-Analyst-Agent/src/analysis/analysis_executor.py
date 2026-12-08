@@ -3,12 +3,7 @@ import pandas as pd
 
 
 class AnalysisExecutor:
-    """
-    Executes validated instructions produced by QueryInterpreter.
-
-    Only explicitly supported Pandas operations are allowed.
-    No arbitrary Python execution is performed.
-    """
+    """Safely executes validated analytical instructions."""
 
     SUPPORTED_OPERATIONS = {
         "mean",
@@ -30,17 +25,7 @@ class AnalysisExecutor:
     }
 
     @classmethod
-    def execute(
-        cls,
-        instructions: dict,
-        dataframe: pd.DataFrame,
-    ) -> dict:
-        """
-        Execute a structured query instruction against a DataFrame.
-
-        Returns a dictionary with:
-        status, operation, column, result, and message.
-        """
+    def execute(cls, instructions: dict, dataframe: pd.DataFrame) -> dict:
 
         if not isinstance(dataframe, pd.DataFrame):
             raise TypeError("Input must be a Pandas DataFrame.")
@@ -61,10 +46,10 @@ class AnalysisExecutor:
             "operation": operation,
             "column": column,
             "result": None,
+            "matched_records": None,
             "message": "Unable to execute the requested operation.",
         }
 
-        # Only execute successfully interpreted instructions.
         if instructions.get("status") != "success":
             response["message"] = (
                 instructions.get("message")
@@ -72,16 +57,14 @@ class AnalysisExecutor:
             )
             return response
 
-        # Reject operations outside the allowlist.
         if operation not in cls.SUPPORTED_OPERATIONS:
-            response["message"] = (
-                f"Unsupported operation: {operation!r}."
-            )
+            response["message"] = f"Unsupported operation: {operation!r}."
             return response
 
         try:
-            # 1. Group-wise counting.
+            # GROUP COUNT
             if operation == "group_count":
+
                 if group_by not in dataframe.columns:
                     response["message"] = (
                         f"Column '{group_by}' does not exist in the dataset."
@@ -103,7 +86,6 @@ class AnalysisExecutor:
                 })
                 return response
 
-            # All remaining operations require a valid column.
             if column not in dataframe.columns:
                 response["message"] = (
                     f"Column '{column}' does not exist in the dataset."
@@ -112,8 +94,9 @@ class AnalysisExecutor:
 
             series = dataframe[column]
 
-            # 2. Numeric aggregations.
+            # NUMERICAL OPERATIONS
             if operation in cls.NUMERIC_OPERATIONS:
+
                 if not pd.api.types.is_numeric_dtype(series):
                     response["message"] = (
                         f"Column '{column}' must be numeric "
@@ -139,12 +122,23 @@ class AnalysisExecutor:
 
                 result = operations[operation]()
 
-            # 3. Count non-null values.
+                # NEW: Preserve the original record(s) responsible
+                # for maximum and minimum results.
+                if operation in {"max", "min"}:
+
+                    matching_records = dataframe.loc[
+                        series.eq(result)
+                    ].copy().reset_index(drop=True)
+
+                    response["matched_records"] = matching_records
+
+            # COUNT
             elif operation == "count":
                 result = int(series.count())
 
-            # 4. Top N values.
+            # TOP N
             elif operation == "top_n":
+
                 if not isinstance(limit, int) or isinstance(limit, bool):
                     response["message"] = (
                         "Top N limit must be a positive integer."
@@ -186,8 +180,16 @@ class AnalysisExecutor:
                 "message": "Analysis executed successfully.",
             })
 
+            if operation in {"max", "min"}:
+                response["message"] = (
+                    f"{'Maximum' if operation == 'max' else 'Minimum'} "
+                    f"{column}: {result}. Matching record(s) retrieved."
+                )
+
             return response
 
         except (TypeError, ValueError, KeyError) as exc:
-            response["message"] = f"Analysis could not be completed: {exc}"
+            response["message"] = (
+                f"Analysis could not be completed: {exc}"
+            )
             return response
