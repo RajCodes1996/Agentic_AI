@@ -19,6 +19,7 @@ load_dotenv(PROJECT_ROOT / ".env")
 
 APP_NAME = "AI Data Analyst Agent"
 APP_VERSION = "1.0.0"
+
 DEBUG = os.getenv("DEBUG", "False").lower() == "true"
 
 
@@ -26,16 +27,29 @@ DEBUG = os.getenv("DEBUG", "False").lower() == "true"
 # LLM CONFIGURATION
 # ==========================================
 
-LLM_PROVIDER = os.getenv("LLM_PROVIDER", "ollama").lower()
+# Primary provider
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "groq").lower()
 
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:0.5b")
+# Fallback provider
+LLM_FALLBACK_PROVIDER = os.getenv(
+    "LLM_FALLBACK_PROVIDER", "ollama"
+).lower()
 
-OLLAMA_BASE_URL = os.getenv(
-    "OLLAMA_BASE_URL",
-    "http://localhost:11434"
+# Groq
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+
+GROQ_MODEL = os.getenv(
+    "GROQ_MODEL", "openai/gpt-oss-120b"
 )
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+# Ollama
+OLLAMA_MODEL = os.getenv(
+    "OLLAMA_MODEL", "qwen2.5:0.5b"
+)
+
+OLLAMA_BASE_URL = os.getenv(
+    "OLLAMA_BASE_URL", "http://localhost:11434"
+)
 
 
 # ==========================================
@@ -54,7 +68,6 @@ ALLOWED_EXTENSIONS = {".csv", ".xlsx", ".xls"}
 # ==========================================
 
 REPORTS_DIR = PROJECT_ROOT / "reports"
-
 REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -62,9 +75,20 @@ REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 # CONFIGURATION VALIDATION
 # ==========================================
 
-SUPPORTED_LLM_PROVIDERS = {"ollama", "gemini", "hybrid"}
+SUPPORTED_LLM_PROVIDERS = {"groq", "ollama"}
 
 if LLM_PROVIDER not in SUPPORTED_LLM_PROVIDERS:
     raise ValueError(
-        f"Unsupported LLM provider: {LLM_PROVIDER}"
+        f"Unsupported primary LLM provider: {LLM_PROVIDER}"
+    )
+
+if LLM_FALLBACK_PROVIDER not in SUPPORTED_LLM_PROVIDERS:
+    raise ValueError(
+        f"Unsupported fallback LLM provider: "
+        f"{LLM_FALLBACK_PROVIDER}"
+    )
+
+if LLM_PROVIDER == LLM_FALLBACK_PROVIDER:
+    raise ValueError(
+        "Primary and fallback LLM providers must be different."
     )
