@@ -14,6 +14,7 @@ class Task:
     # Prioritization attributes
     importance: int = 3
     urgency: int = 3
+    parent_task_id: str | None = None
 
     # System attributes
     id: str = field(default_factory=lambda: str(uuid4()))

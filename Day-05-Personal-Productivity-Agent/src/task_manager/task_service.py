@@ -15,6 +15,7 @@ class TaskService:
         estimated_minutes: int = 30,
         importance: int = 3,
         urgency: int = 3,
+        parent_task_id: str | None = None,
     ) -> Task:
 
         if not title or not title.strip():
@@ -44,6 +45,11 @@ class TaskService:
                 "Urgency must be an integer between 1 and 5."
             )
 
+        if parent_task_id is not None:
+            parent = self.get_task(parent_task_id)
+            if parent.parent_task_id is not None:
+                raise ValueError("Nested subtasks are not supported.")
+
         task = Task(
             title=title.strip(),
             description=description,
@@ -51,6 +57,7 @@ class TaskService:
             estimated_minutes=estimated_minutes,
             importance=importance,
             urgency=urgency,
+            parent_task_id=parent_task_id,
         )
 
         self.tasks[task.id] = task
