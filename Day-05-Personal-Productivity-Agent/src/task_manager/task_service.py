@@ -1,4 +1,3 @@
-
 from datetime import date
 
 from src.task_manager.task import Task
@@ -14,6 +13,8 @@ class TaskService:
         description: str = "",
         due_date: date | None = None,
         estimated_minutes: int = 30,
+        importance: int = 3,
+        urgency: int = 3,
     ) -> Task:
 
         if not title or not title.strip():
@@ -25,11 +26,31 @@ class TaskService:
         if due_date is not None and not isinstance(due_date, date):
             raise ValueError("Due date must be a date object.")
 
+        if (
+            not isinstance(importance, int)
+            or isinstance(importance, bool)
+            or not 1 <= importance <= 5
+        ):
+            raise ValueError(
+                "Importance must be an integer between 1 and 5."
+            )
+
+        if (
+            not isinstance(urgency, int)
+            or isinstance(urgency, bool)
+            or not 1 <= urgency <= 5
+        ):
+            raise ValueError(
+                "Urgency must be an integer between 1 and 5."
+            )
+
         task = Task(
             title=title.strip(),
             description=description,
             due_date=due_date,
             estimated_minutes=estimated_minutes,
+            importance=importance,
+            urgency=urgency,
         )
 
         self.tasks[task.id] = task
@@ -53,6 +74,8 @@ class TaskService:
             "description",
             "due_date",
             "estimated_minutes",
+            "importance",
+            "urgency",
         }
 
         for field, value in updates.items():
@@ -79,6 +102,16 @@ class TaskService:
                     or value <= 0
                 ):
                     raise ValueError("Estimated minutes must be positive.")
+
+            if field in {"importance", "urgency"}:
+                if (
+                    not isinstance(value, int)
+                    or isinstance(value, bool)
+                    or not 1 <= value <= 5
+                ):
+                    raise ValueError(
+                        f"{field.capitalize()} must be an integer between 1 and 5."
+                    )
 
             setattr(task, field, value)
 
