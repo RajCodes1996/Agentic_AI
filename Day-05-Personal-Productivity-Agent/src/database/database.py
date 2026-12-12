@@ -7,14 +7,20 @@ class Database:
 
     def __init__(self, db_path: str = "data/productivity.db"):
         self.db_path = db_path
+        self._memory_connection = None
 
-        # Create the parent directory for file-based databases.
-        if db_path != ":memory:":
+        if db_path == ":memory:":
+            self._memory_connection = sqlite3.connect(":memory:")
+            self._memory_connection.row_factory = sqlite3.Row
+        else:
             Path(db_path).parent.mkdir(parents=True, exist_ok=True)
 
         self.initialize()
 
     def get_connection(self):
+        if self._memory_connection is not None:
+            return self._memory_connection
+
         connection = sqlite3.connect(self.db_path)
         connection.row_factory = sqlite3.Row
         return connection
@@ -37,3 +43,8 @@ class Database:
                 )
                 """
             )
+
+    def close(self):
+        if self._memory_connection is not None:
+            self._memory_connection.close()
+            self._memory_connection = None

@@ -1,11 +1,17 @@
+
+from dataclasses import replace
 from datetime import date
 
 from src.task_manager.task import Task
+from src.database.database import Database
+from src.database.task_repository import TaskRepository
+
 
 class TaskService:
 
-    def __init__(self):
-        self.tasks: dict[str, Task] = {}
+    def __init__(self, repository: TaskRepository | None = None):
+        # Production default: persistent SQLite database.
+        self.repository = repository or TaskRepository(Database())
 
     def create_task(
         self,
@@ -47,6 +53,7 @@ class TaskService:
 
         if parent_task_id is not None:
             parent = self.get_task(parent_task_id)
+
             if parent.parent_task_id is not None:
                 raise ValueError("Nested subtasks are not supported.")
 
@@ -60,17 +67,18 @@ class TaskService:
             parent_task_id=parent_task_id,
         )
 
-        self.tasks[task.id] = task
-        return task
+        return self.repository.create(task)
 
     def get_task(self, task_id: str) -> Task:
-        if task_id not in self.tasks:
+        task = self.repository.get_by_id(task_id)
+
+        if task is None:
             raise KeyError("Task not found.")
 
-        return self.tasks[task_id]
+        return task
 
     def get_all_tasks(self) -> list[Task]:
-        return list(self.tasks.values())
+        return self.repository.get_all()
 
     def update_task(self, task_id: str, **updates) -> Task:
 
@@ -84,6 +92,10 @@ class TaskService:
             "importance",
             "urgency",
         }
+
+        # Work on a copy so invalid updates cannot partially
+        # modify the original task.
+        updated_task = replace(task)
 
         for field, value in updates.items():
 
@@ -120,28 +132,28 @@ class TaskService:
                         f"{field.capitalize()} must be an integer between 1 and 5."
                     )
 
-            setattr(task, field, value)
+            setattr(updated_task, field, value)
 
-        return task
+        return self.repository.update(updated_task)
 
     def complete_task(self, task_id: str) -> Task:
         task = self.get_task(task_id)
         task.status = "completed"
-        return task
+
+        return self.repository.update(task)
 
     def delete_task(self, task_id: str) -> bool:
         self.get_task(task_id)
-        del self.tasks[task_id]
-        return True
+        return self.repository.delete(task_id)
 
     def get_pending_tasks(self) -> list[Task]:
         return [
-            task for task in self.tasks.values()
+            task for task in self.get_all_tasks()
             if task.status == "pending"
         ]
 
     def get_completed_tasks(self) -> list[Task]:
         return [
-            task for task in self.tasks.values()
+            task for task in self.get_all_tasks()
             if task.status == "completed"
         ]

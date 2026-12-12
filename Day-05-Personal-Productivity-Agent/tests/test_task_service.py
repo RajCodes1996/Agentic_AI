@@ -3,10 +3,17 @@ import pytest
 from datetime import date
 
 from src.task_manager.task_service import TaskService
+from src.database.database import Database
+from src.database.task_repository import TaskRepository
 
 @pytest.fixture
-def service():
-    return TaskService()
+def service(tmp_path):
+    database = Database(str(tmp_path / "test.db"))
+    repository = TaskRepository(database)
+
+    yield TaskService(repository)
+
+    database.close()
 
 def test_create_task(service):
     task = service.create_task("Learn Python")
