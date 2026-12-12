@@ -4,11 +4,18 @@ from datetime import date, timedelta
 
 from src.task_manager.task_service import TaskService
 from src.prioritization.priority_engine import PriorityEngine
+from src.database.database import Database
+from src.database.task_repository import TaskRepository
 
 
 @pytest.fixture
-def service():
-    return TaskService()
+def service(tmp_path):
+    database = Database(str(tmp_path / "test.db"))
+    repository = TaskRepository(database)
+
+    yield TaskService(repository)
+
+    database.close()
 
 
 @pytest.fixture
@@ -125,7 +132,11 @@ def test_no_deadline_bonus(service, engine):
 
 def test_completed_task_cannot_be_prioritized(service, engine):
     task = service.create_task("Completed task")
+
     service.complete_task(task.id)
+
+    # Retrieve the latest persisted task state.
+    task = service.get_task(task.id)
 
     with pytest.raises(ValueError):
         engine.calculate_priority(task)
@@ -158,6 +169,9 @@ def test_completed_tasks_are_excluded_from_ranking(service, engine):
     completed = service.create_task("Completed task")
 
     service.complete_task(completed.id)
+
+    # Refresh the completed task from SQLite.
+    completed = service.get_task(completed.id)
 
     results = engine.prioritize_tasks(
         [pending, completed],

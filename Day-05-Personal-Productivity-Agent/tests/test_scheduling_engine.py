@@ -4,16 +4,23 @@ from datetime import date, datetime
 
 from src.task_manager.task_service import TaskService
 from src.scheduler.scheduling_engine import SchedulingEngine
+from src.database.database import Database
+from src.database.task_repository import TaskRepository
 
 
 @pytest.fixture
-def setup_scheduler():
-    service = TaskService()
+def setup_scheduler(tmp_path):
+    database = Database(str(tmp_path / "test.db"))
+    repository = TaskRepository(database)
+
+    service = TaskService(repository)
     scheduler = SchedulingEngine()
 
     start_time = datetime(2026, 12, 11, 9, 0)
 
-    return service, scheduler, start_time
+    yield service, scheduler, start_time
+
+    database.close()
 
 
 def test_generate_schedule(setup_scheduler):
