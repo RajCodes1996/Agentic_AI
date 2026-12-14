@@ -1,18 +1,27 @@
+# Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
+*$py.class
+
+# Pytest
 .pytest_cache/
 pytest-cache-files-*/
+
+# Virtual environments
 .venv/
 venv/
-.env
+ENV/
+env/
+
 # IDE
 .vscode/
+
 # Logs
 *.log
+
 # OS files
 .DS_Store
 Thumbs.db
-.env
 
 # Environment and API key files
 .env
@@ -22,11 +31,17 @@ Thumbs.db
 !.env.example
 !**/.env.example
 
-# Common credential and secret files
+# Common credential, key, and secret files
 *.key
 *.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.token
 *secret*
 *credentials*
+<<<<<<< Updated upstream
 service-account*.json
 
 .venv/
@@ -35,3 +50,8 @@ __pycache__/
 .env
 *.pyc
 data/*.db
+=======
+*apikey*
+*api_key*
+service-account*.json
+>>>>>>> Stashed changes
