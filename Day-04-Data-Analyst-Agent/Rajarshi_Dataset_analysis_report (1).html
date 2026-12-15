@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Data Analysis Report</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 32px 16px;
+            background: #f3f5f9;
+            color: #202938;
+            font-family: Arial, sans-serif;
+            line-height: 1.6;
+        }
+        main {
+            max-width: 1000px;
+            margin: auto;
+            padding: 36px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,.06);
+        }
+        header {
+            padding-bottom: 20px;
+            border-bottom: 2px solid #e8edf4;
+            margin-bottom: 28px;
+        }
+        h1 { margin-bottom: 5px; color: #172554; }
+        h2 {
+            margin-top: 30px;
+            padding-bottom: 8px;
+            color: #1d4ed8;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        pre {
+            padding: 18px;
+            overflow-x: auto;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            background: #f7f8fb;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            font-family: Consolas, monospace;
+            font-size: 13px;
+        }
+        .meta { color: #64748b; font-size: 13px; }
+        footer {
+            margin-top: 36px;
+            padding-top: 16px;
+            border-top: 1px solid #e5e7eb;
+            color: #64748b;
+            font-size: 12px;
+        }
+        @media print {
+            body { padding: 0; background: white; }
+            main { box-shadow: none; padding: 16px; }
+            section { break-inside: avoid; }
+        }
+    </style>
+</head>
+<body>
+<main>
+    <header>
+        <h1>Data Analysis Report</h1>
+        <div>AI Data Analyst Agent</div>
+        <p class="meta">Generated: 2026-12-15 03:45:45 UTC</p>
+    </header>
+
+    
+        <section>
+            <h2>Dataset Overview</h2>
+            <pre>{&#x27;Total rows&#x27;: 5, &#x27;Total columns&#x27;: 3, &#x27;Total cells&#x27;: 15, &#x27;Memory usage (MB)&#x27;: np.float64(0.0003), &#x27;Numerical columns&#x27;: [&#x27;HOURS_STUDIED&#x27;, &#x27;MARKS&#x27;], &#x27;Categorical columns&#x27;: [&#x27;NAME&#x27;], &#x27;Datetime columns&#x27;: []}</pre>
+        </section>
+        
+    
+        <section>
+            <h2>Data Quality Summary</h2>
+            <pre>{&#x27;Quality status&#x27;: &#x27;Good&#x27;, &#x27;Total missing values&#x27;: 0, &#x27;Duplicate rows&#x27;: 0, &#x27;Constant columns&#x27;: [], &#x27;High-cardinality columns&#x27;: {&#x27;NAME&#x27;: {&#x27;unique_values&#x27;: 5, &#x27;unique_ratio&#x27;: 1.0}, &#x27;HOURS_STUDIED&#x27;: {&#x27;unique_values&#x27;: 5, &#x27;unique_ratio&#x27;: 1.0}, &#x27;MARKS&#x27;: {&#x27;unique_values&#x27;: 5, &#x27;unique_ratio&#x27;: 1.0}}, &#x27;Missing values by column&#x27;: {}, &#x27;Warnings&#x27;: []}</pre>
+        </section>
+        
+    
+        <section>
+            <h2>Exploratory Data Analysis</h2>
+            <pre>{&#x27;Numerical analysis&#x27;: {&#x27;HOURS_STUDIED&#x27;: {&#x27;mean&#x27;: 10.0, &#x27;median&#x27;: 10.0, &#x27;standard_deviation&#x27;: 3.8078865529319543, &#x27;minimum&#x27;: 5.0, &#x27;maximum&#x27;: 15.0, &#x27;skewness&#x27;: 0.0, &#x27;unique_values&#x27;: 5}, &#x27;MARKS&#x27;: {&#x27;mean&#x27;: 72.8, &#x27;median&#x27;: 70.0, &#x27;standard_deviation&#x27;: 19.53714411064217, &#x27;minimum&#x27;: 50.0, &#x27;maximum&#x27;: 99.0, &#x27;skewness&#x27;: 0.32569306731298325, &#x27;unique_values&#x27;: 5}}, &#x27;Categorical analysis&#x27;: {&#x27;NAME&#x27;: {&#x27;unique_values&#x27;: 5, &#x27;most_frequent&#x27;: &#x27;Krishna&#x27;, &#x27;top_categories&#x27;: {&#x27;Raj&#x27;: 1, &#x27;Shaam&#x27;: 1, &#x27;Vinod&#x27;: 1, &#x27;Krishna&#x27;: 1, &#x27;Ramesh&#x27;: 1}}}, &#x27;Correlation analysis&#x27;: {&#x27;HOURS_STUDIED&#x27;: {&#x27;HOURS_STUDIED&#x27;: 1.0, &#x27;MARKS&#x27;: 0.9913270198103933}, &#x27;MARKS&#x27;: {&#x27;HOURS_STUDIED&#x27;: 0.9913270198103933, &#x27;MARKS&#x27;: 1.0}}, &#x27;Computed insights&#x27;: [&#x27;HOURS_STUDIED and MARKS have a strong positive correlation (0.99).&#x27;]}</pre>
+        </section>
+        
+
+    <section>
+        <h2>AI-Generated Insights</h2>
+        <pre>## Dataset Overview
+- **Rows / Records:** 5  
+- **Columns / Variables:** 3 (`NAME`, `HOURS_STUDIED`, `MARKS`)  
+- **Data Types:**  
+  - `NAME` – string (categorical)  
+  - `HOURS_STUDIED` – integer (numerical)  
+  - `MARKS` – integer (numerical)  
+- **Memory Footprint:** 0.0003 MB (very small)  
+
+### Numerical Summaries (provided)
+| Variable | Count | Mean | Median | Std. Dev. | Min | Max | Unique Values |
+|----------|-------|------|--------|-----------|-----|-----|----------------|
+| HOURS_STUDIED | 5 | 10.0 | 10.0 | 3.8079 | 5 | 15 | 5 |
+| MARKS        | 5 | 72.8 | 70.0 | 19.5371 | 50 | 99 | 5 |
+
+### Categorical Summary (provided)
+- `NAME` has 5 distinct values, each appearing once. The most‑frequent name reported is “Krishna” (frequency = 1), but all names occur equally.
+
+## Key Findings
+1. **Strong Positive Correlation** – The correlation coefficient between `HOURS_STUDIED` and `MARKS` is **0.9913**, indicating a very strong linear association in this sample.  
+2. **Distribution Shape** –  
+   - `HOURS_STUDIED` shows a skewness of **0.0**, suggesting a symmetric distribution around its mean.  
+   - `MARKS` has a skewness of **0.33**, indicating a slight right‑hand tail (a few higher marks).  
+3. **No Missing or Duplicate Data** – The data‑quality report lists zero missing values and zero duplicate rows.  
+4. **High Cardinality Across All Columns** – Each column contains a unique value for every row (unique ratio = 1.0).  
+
+## Data Quality Observations
+- **Completeness:** All 15 cells are populated; no gaps.  
+- **Uniqueness:** Because every row is unique, there is no redundancy, but the high cardinality of `NAME` means it provides little grouping power for analysis.  
+- **Sample Size:** With only 5 observations, statistical measures (means, standard deviations, correlation) are based on a very small sample and may not be stable.  
+- **Consistency:** Column types are consistent with the reported schema; no type mismatches are noted.  
+
+## Recommendations
+1. **Interpret Correlation Cautiously** – The observed 0.99 correlation suggests that, in this tiny dataset, higher study hours tend to accompany higher marks. However, with only five records, this relationship may not hold in a larger population. Avoid treating the correlation as proof of a causal effect.  
+2. **Consider Expanding the Dataset** – To obtain more reliable estimates of central tendency, variability, and relationships, collect additional records. A larger sample will reduce the influence of any single outlier and provide a more robust basis for modeling.  
+3. **Evaluate the Use of `NAME`** – Since each name appears only once, `NAME` does not contribute useful categorical grouping for analysis. If future modeling requires categorical predictors, consider aggregating or encoding names only if they carry meaningful information (e.g., grouping by class or region). Deleting the column now would remove a unique identifier but would not affect numerical analyses; be aware that losing the identifier could make it harder to trace individual records.  
+4. **Monitor for Over‑fitting** – Any predictive model built on only five rows is likely to over‑fit. If modeling is a goal, hold out a portion of the data (if possible) or use cross‑validation, but recognize that performance estimates will be highly uncertain until more data are added.  
+5. **Document Data Collection Process** – Because the dataset is labeled as “untrusted,” keep a record of how each row was obtained, any assumptions made, and any transformations applied. This documentation will help assess reliability when the dataset is expanded.  
+
+These observations and suggestions are directly grounded in the supplied statistics and quality report; no additional calculations have been introduced.</pre>
+    </section>
+
+    <footer>
+        Generated by AI Data Analyst Agent.
+        This report presents computed analysis results and optional
+        AI-generated explanations.
+    </footer>
+</main>
+</body>
+</html>

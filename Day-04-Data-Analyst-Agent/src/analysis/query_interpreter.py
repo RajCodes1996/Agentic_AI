@@ -72,6 +72,30 @@ class QueryInterpreter:
         matches.sort(key=lambda item: item[0], reverse=True)
         return matches[0][1]
 
+    @staticmethod
+    def _find_dataset_info(query: str) -> str | None:
+        """Detect questions about row count, column count or column names."""
+        dataset = r"(?: (?:in|of) (?:the |this |my )?(?:dataset|data|file|table))?"
+        count = (
+            r"(?:how many|(?:what is the )?(?:total )?(?:number|count) of|total) "
+            r"(columns|rows|records)(?: are)?(?: there)?"
+            rf"{dataset}(?: does (?:the |this |my )?(?:dataset|data|file|table) have)?"
+        )
+        match = re.fullmatch(count, query)
+
+        if match:
+            return "columns" if match.group(1) == "columns" else "rows"
+
+        names = (
+            r"(?:(?:what are|list|show|show me|give me) (?:all )?(?:the )?)?"
+            rf"(?:column names|columns){dataset}"
+        )
+
+        if re.fullmatch(names, query):
+            return "column_names"
+
+        return None
+
     @classmethod
     def interpret(cls, query: str, dataframe: pd.DataFrame) -> dict:
         """
@@ -102,6 +126,19 @@ class QueryInterpreter:
             "status": "unsupported",
             "message": "Unable to understand the requested operation.",
         }
+
+        # Questions about the dataset itself. Full-query matching keeps
+        # filtered questions (e.g. "how many rows have ...") out.
+        info = cls._find_dataset_info(normalized_query)
+
+        if info:
+            result.update({
+                "operation": "dataset_info",
+                "column": info,
+                "status": "success",
+                "message": "Dataset question interpreted successfully.",
+            })
+            return result
 
         # Identify a referenced dataset column.
         column = cls._find_column(normalized_query, columns)

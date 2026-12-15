@@ -1,4 +1,3 @@
-
 import hashlib
 from pathlib import Path
 from numbers import Number
@@ -34,7 +33,7 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap');
 
     :root {
         --accent: #8B5CF6;
@@ -42,33 +41,54 @@ st.markdown(
         --surface: #171923;
         --surface-light: #202332;
         --border: rgba(148, 163, 184, 0.16);
-        --muted: #929AAF;
+        --muted: #94A3B8;
     }
 
     html, body, [class*="css"] {
         font-family: 'DM Sans', sans-serif;
+        color: #F8FAFC;
+    }
+
+    /* FIX #2: Kill the bright white Streamlit top header & toolbar */
+    header[data-testid="stHeader"] {
+        background: rgba(13, 15, 23, 0.85) !important;
+        backdrop-filter: blur(12px);
+        border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    }
+
+    header[data-testid="stHeader"] * {
+        color: #CBD5E1 !important;
+    }
+
+    div[data-testid="stDecoration"] {
+        background: linear-gradient(90deg, #7C3AED, #38BDF8, #8B5CF6) !important;
+        height: 2px !important;
     }
 
     .stApp {
         background:
             radial-gradient(
-                circle at 10% 0%,
-                rgba(124, 58, 237, 0.09),
-                transparent 28%
+                circle at 12% 0%,
+                rgba(124, 58, 237, 0.14),
+                transparent 34%
+            ),
+            radial-gradient(
+                circle at 88% 12%,
+                rgba(56, 189, 248, 0.08),
+                transparent 30%
             ),
             #0D0F17;
     }
 
     .block-container {
-        max-width: 1500px;
-        padding-top: 2rem;
+        max-width: 1480px;
+        padding-top: 2.2rem;
         padding-bottom: 3rem;
     }
 
-    /* Sidebar */
-
+    /* Sidebar & High-Contrast Sidebar Typography */
     section[data-testid="stSidebar"] {
-        background: #11131D;
+        background: linear-gradient(180deg, #121521 0%, #0E1019 100%) !important;
         border-right: 1px solid var(--border);
     }
 
@@ -76,40 +96,94 @@ st.markdown(
         padding-top: 1.5rem;
     }
 
-    /* Header */
+    section[data-testid="stSidebar"] h1,
+    section[data-testid="stSidebar"] h2,
+    section[data-testid="stSidebar"] h3,
+    section[data-testid="stSidebar"] label,
+    section[data-testid="stSidebar"] .stMarkdown p {
+        color: #F1F5F9 !important;
+    }
 
+    section[data-testid="stSidebar"] .stCaption,
+    section[data-testid="stSidebar"] small {
+        color: #94A3B8 !important;
+    }
+
+    /* FIX #1: Dark Sleek File Uploader Dropzone */
+    section[data-testid="stFileUploaderDropzone"] {
+        background: linear-gradient(145deg, #191D2E 0%, #141724 100%) !important;
+        border: 1.5px dashed rgba(139, 92, 246, 0.45) !important;
+        border-radius: 14px !important;
+        padding: 1rem 0.85rem !important;
+        transition: all 0.2s ease;
+    }
+
+    section[data-testid="stFileUploaderDropzone"]:hover {
+        border-color: #A78BFA !important;
+        background: linear-gradient(145deg, #1F2438 0%, #171B2B 100%) !important;
+        box-shadow: 0 0 20px rgba(139, 92, 246, 0.16);
+    }
+
+    section[data-testid="stFileUploaderDropzone"] span,
+    section[data-testid="stFileUploaderDropzone"] small,
+    section[data-testid="stFileUploaderDropzone"] div {
+        color: #CBD5E1 !important;
+    }
+
+    section[data-testid="stFileUploaderDropzone"] button {
+        background: linear-gradient(135deg, #7C3AED, #5B4BE8) !important;
+        color: #FFFFFF !important;
+        border: none !important;
+        border-radius: 8px !important;
+        font-weight: 600 !important;
+        padding: 0.35rem 0.9rem !important;
+    }
+
+    /* Uploaded file pill styling */
+    div[data-testid="stFileUploaderFile"] {
+        background-color: #1A1E2E !important;
+        border: 1px solid rgba(139, 92, 246, 0.3) !important;
+        border-radius: 10px !important;
+        padding: 0.4rem 0.6rem !important;
+    }
+
+    div[data-testid="stFileUploaderFile"] * {
+        color: #E2E8F0 !important;
+    }
+
+    /* Header */
     .brand-header {
         display: flex;
         align-items: center;
-        gap: 14px;
-        margin-bottom: 8px;
+        gap: 15px;
+        margin-bottom: 6px;
     }
 
     .brand-icon {
         display: flex;
         align-items: center;
         justify-content: center;
-        width: 48px;
-        height: 48px;
+        width: 50px;
+        height: 50px;
         border-radius: 15px;
         background: linear-gradient(135deg, #7C3AED, #4F46E5);
         font-size: 24px;
-        box-shadow: 0 8px 30px rgba(124, 58, 237, 0.28);
+        box-shadow: 0 8px 30px rgba(124, 58, 237, 0.35);
     }
 
     .brand-title {
-        font-size: 1.8rem;
+        font-size: 1.85rem;
         font-weight: 800;
-        letter-spacing: -1px;
+        letter-spacing: -0.8px;
         color: #F8FAFC;
         margin: 0;
     }
 
     .brand-subtitle {
-        color: #929AAF;
-        font-size: 0.92rem;
-        margin-top: 5px;
-        margin-bottom: 28px;
+        color: #94A3B8;
+        font-size: 0.94rem;
+        margin-top: 4px;
+        margin-bottom: 24px;
     }
 
     .eyebrow {
@@ -118,7 +192,7 @@ st.markdown(
         font-weight: 800;
         letter-spacing: 2px;
         text-transform: uppercase;
-        margin-bottom: 9px;
+        margin-bottom: 8px;
     }
 
     .page-heading {
@@ -132,20 +206,10 @@ st.markdown(
     .page-description {
         color: var(--muted);
         font-size: 0.94rem;
-        margin-bottom: 1.6rem;
-    }
-
-    /* Section headings */
-
-    .section-heading {
-        font-size: 1.12rem;
-        font-weight: 700;
-        color: #F1F5F9;
-        margin: 1rem 0 0.75rem 0;
+        margin-bottom: 1.5rem;
     }
 
     /* Metric cards */
-
     div[data-testid="stMetric"] {
         background: linear-gradient(
             145deg,
@@ -155,26 +219,26 @@ st.markdown(
         border: 1px solid var(--border);
         border-radius: 15px;
         padding: 18px 18px 15px 18px;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
     }
 
     div[data-testid="stMetricLabel"] {
-        color: #A5AEC0;
+        color: #A5AEC0 !important;
         font-size: 0.82rem;
         font-weight: 600;
     }
 
     div[data-testid="stMetricValue"] {
-        color: #F8FAFC;
-        font-size: 1.7rem;
-        font-weight: 800;
+        color: #F8FAFC !important;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 1.65rem;
+        font-weight: 700;
     }
 
     /* Tabs */
-
     .stTabs [data-baseweb="tab-list"] {
-        gap: 5px;
-        background: rgba(25, 28, 41, 0.85);
+        gap: 6px;
+        background: rgba(25, 28, 41, 0.9);
         padding: 7px;
         border: 1px solid var(--border);
         border-radius: 14px;
@@ -183,47 +247,52 @@ st.markdown(
 
     .stTabs [data-baseweb="tab"] {
         border-radius: 9px;
-        color: #A5AEC0;
+        color: #94A3B8;
         font-weight: 600;
-        padding: 9px 13px;
+        padding: 9px 14px;
+        transition: all 0.2s ease;
+    }
+
+    .stTabs [data-baseweb="tab"]:hover {
+        color: #F8FAFC;
+        background: rgba(139, 92, 246, 0.1);
     }
 
     .stTabs [aria-selected="true"] {
-        background: #29233F !important;
-        color: #C4B5FD !important;
+        background: linear-gradient(135deg, rgba(124, 58, 237, 0.28), rgba(79, 70, 229, 0.28)) !important;
+        color: #DDD6FE !important;
+        border: 1px solid rgba(139, 92, 246, 0.4) !important;
+    }
+
+    .stTabs [data-baseweb="tab-highlight"] {
+        display: none;
     }
 
     /* Buttons */
-
     .stButton > button {
         border-radius: 10px;
         font-weight: 650;
+        background-color: #1B1E2E;
+        color: #E2E8F0;
         border: 1px solid var(--border);
         transition: all 0.2s ease;
     }
 
     .stButton > button[kind="primary"],
     .stFormSubmitButton > button {
-        background: linear-gradient(135deg, #7C3AED, #5B4BE8);
-        border: none;
-        color: white;
+        background: linear-gradient(135deg, #7C3AED, #5B4BE8) !important;
+        border: 1px solid rgba(167, 139, 250, 0.4) !important;
+        color: #FFFFFF !important;
+        box-shadow: 0 6px 20px rgba(124, 58, 237, 0.32);
     }
 
     .stButton > button:hover {
         border-color: #8B5CF6;
-        color: #C4B5FD;
+        color: #DDD6FE;
+        transform: translateY(-1px);
     }
 
-    /* Inputs */
-
-    .stTextInput input,
-    .stTextArea textarea,
-    .stSelectbox div[data-baseweb="select"] {
-        border-radius: 10px;
-    }
-
-    /* Cards */
-
+    /* Feature Cards */
     .feature-card {
         background: linear-gradient(
             145deg,
@@ -231,26 +300,42 @@ st.markdown(
             rgba(20, 23, 34, 0.96)
         );
         border: 1px solid var(--border);
-        border-radius: 17px;
+        border-radius: 16px;
         padding: 22px;
-        min-height: 180px;
+        min-height: 175px;
+        margin-bottom: 16px;
+        transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .feature-card:hover {
+        transform: translateY(-3px);
+        border-color: rgba(139, 92, 246, 0.45);
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35), 0 0 18px rgba(139, 92, 246, 0.12);
     }
 
     .feature-icon {
-        font-size: 1.7rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 42px;
+        height: 42px;
+        border-radius: 11px;
+        background: rgba(139, 92, 246, 0.14);
+        border: 1px solid rgba(139, 92, 246, 0.28);
+        font-size: 1.35rem;
         margin-bottom: 14px;
     }
 
     .feature-title {
-        font-size: 1.02rem;
+        font-size: 1.04rem;
         font-weight: 750;
         color: #F8FAFC;
         margin-bottom: 7px;
     }
 
     .feature-description {
-        font-size: 0.86rem;
-        color: #929AAF;
+        font-size: 0.87rem;
+        color: #94A3B8;
         line-height: 1.6;
     }
 
@@ -258,14 +343,16 @@ st.markdown(
         background:
             radial-gradient(
                 circle at 90% 10%,
-                rgba(139, 92, 246, 0.23),
-                transparent 35%
+                rgba(139, 92, 246, 0.25),
+                transparent 38%
             ),
-            linear-gradient(135deg, #1B1D2B, #171923);
-        border: 1px solid rgba(139, 92, 246, 0.27);
-        border-radius: 20px;
-        padding: 30px;
-        margin: 15px 0 25px 0;
+            linear-gradient(135deg, #1B1D2B, #151722);
+        border: 1px solid rgba(139, 92, 246, 0.3);
+        border-left: 4px solid #8B5CF6;
+        border-radius: 18px;
+        padding: 28px 30px;
+        margin: 12px 0 26px 0;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
     }
 
     .hero-title {
@@ -274,24 +361,26 @@ st.markdown(
         font-weight: 800;
         letter-spacing: -1px;
         margin-bottom: 10px;
+        line-height: 1.2;
     }
 
     .hero-text {
-        color: #A5AEC0;
+        color: #CBD5E1;
         font-size: 0.98rem;
         line-height: 1.7;
-        max-width: 700px;
+        max-width: 720px;
     }
 
     .status-pill {
         display: inline-block;
-        border: 1px solid rgba(139, 92, 246, 0.35);
-        background: rgba(139, 92, 246, 0.12);
-        color: #C4B5FD;
+        border: 1px solid rgba(139, 92, 246, 0.4);
+        background: rgba(139, 92, 246, 0.15);
+        color: #DDD6FE;
         border-radius: 30px;
-        padding: 5px 12px;
-        font-size: 0.75rem;
-        font-weight: 700;
+        padding: 5px 13px;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.74rem;
+        font-weight: 600;
         margin-bottom: 14px;
     }
 
@@ -322,16 +411,28 @@ st.markdown(
         line-height: 1.65;
     }
 
+    .tech-badge {
+        display: inline-block;
+        background: #1A1E2E;
+        color: #CBD5E1;
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        border-radius: 6px;
+        padding: 3px 8px;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.72rem;
+        margin: 2px;
+    }
+
     .developer-footer {
         text-align: center;
-        color: #7F899D;
+        color: #64748B;
         font-size: 0.82rem;
         line-height: 1.9;
-        padding-top: 20px;
+        padding-top: 16px;
     }
 
     div[data-testid="stChatMessage"] {
-        background: rgba(27, 30, 44, 0.75);
+        background: rgba(27, 30, 44, 0.85);
         border: 1px solid var(--border);
         border-radius: 15px;
         padding: 15px;
@@ -339,14 +440,14 @@ st.markdown(
     }
 
     div[data-testid="stExpander"] {
+        background-color: #141724;
         border: 1px solid var(--border);
         border-radius: 12px;
     }
 
     hr {
-        border-color: var(--border);
+        border-color: var(--border) !important;
     }
-
     </style>
     """,
     unsafe_allow_html=True,
@@ -475,6 +576,14 @@ def make_query_answer(execution):
             f"**{format_number(value)}**."
         )
 
+    if operation == "dataset_info":
+        if execution.get("column") == "column_names":
+            return "Here are the column names in your dataset."
+        return (
+            f"Your dataset has **{format_number(value)}** "
+            f"{execution.get('column')}."
+        )
+
     if operation == "count":
         return (
             f"There are **{format_number(value)}** "
@@ -501,7 +610,6 @@ def execute_user_query(user_query, dataframe):
 
     records = execution.get("matched_records")
 
-    # Fallback for older executor implementations.
     if (
         records is None
         and execution.get("status") == "success"
@@ -596,11 +704,16 @@ def render_query_chat(dataframe):
     st.markdown("#### Try asking")
 
     suggestions = [
-        "What is the average Sales?",
-        "What is the highest Profit?",
-        "What is the total Revenue?",
-        "Show the top 5 Sales.",
+        "How many columns are there?",
+        "How many rows are there?",
+        "What are the column names?",
     ]
+
+    numeric_columns = dataframe.select_dtypes(include="number").columns
+    if len(numeric_columns) > 0:
+        suggestions.append(f"What is the average {numeric_columns[0]}?")
+    else:
+        suggestions.append("Show the column names.")
 
     suggestion_columns = st.columns(4)
 
@@ -615,19 +728,17 @@ def render_query_chat(dataframe):
 
     st.divider()
 
-    # Conversation history
     for message in st.session_state.query_messages:
 
         with st.chat_message(
             message["role"],
-            avatar="✦" if message["role"] == "assistant" else "👤",
+            avatar="✨" if message["role"] == "assistant" else "👤",
         ):
             st.markdown(message["content"])
 
             if message["role"] == "assistant" and message.get("details"):
                 render_query_result(message["details"])
 
-    # Input
     typed_query = st.chat_input(
         "Ask something about your dataset...",
     )
@@ -647,7 +758,7 @@ def render_query_chat(dataframe):
         with st.chat_message("user", avatar="👤"):
             st.markdown(user_query)
 
-        with st.chat_message("assistant", avatar="✦"):
+        with st.chat_message("assistant", avatar="✨"):
 
             with st.spinner("Analyzing your dataset..."):
                 try:
@@ -695,13 +806,13 @@ st.markdown(
         <div class="brand-icon">📊</div>
         <div>
             <div class="brand-title">{APP_NAME}</div>
-            <div style="color:#929AAF;font-size:0.78rem;">
+            <div style="color:#A78BFA;font-size:0.76rem;font-family:'JetBrains Mono',monospace;font-weight:600;">
                 INTELLIGENCE WORKSPACE · VERSION {APP_VERSION}
             </div>
         </div>
     </div>
     <div class="brand-subtitle">
-        Turn raw data into clarity, insights and intelligent decisions.
+        Turn raw data into clarity, insights and intelligent decisions developed by @Rajarshi-Yadav
     </div>
     """,
     unsafe_allow_html=True,
@@ -719,7 +830,7 @@ with st.sidebar:
 
     st.divider()
 
-    st.markdown("### Dataset")
+    st.markdown("### 📂 Dataset")
 
     uploaded_file = st.file_uploader(
         "Upload your dataset",
@@ -728,11 +839,11 @@ with st.sidebar:
     )
 
     if uploaded_file is not None:
-        st.success("Dataset selected")
+        st.success(f"Loaded: {uploaded_file.name}")
 
     st.divider()
 
-    st.markdown("### Preferences")
+    st.markdown("### ⚙️ Preferences")
 
     enable_ai = st.checkbox(
         "Generate AI insights",
@@ -747,16 +858,18 @@ with st.sidebar:
 
     st.divider()
 
-    st.markdown("### System information")
-
-    st.caption(f"Application version: {APP_VERSION}")
-    st.caption("Primary AI: Groq")
-    st.caption("Fallback AI: Ollama")
-    st.caption(f"Maximum upload: {MAX_UPLOAD_SIZE_MB} MB")
-
-    st.divider()
-
-    st.caption("Built for exploring data intelligently.")
+    st.markdown("### 🖥️ System Info")
+    st.markdown(
+        f"""
+        <div>
+            <span class="tech-badge">v{APP_VERSION}</span>
+            <span class="tech-badge">Groq Primary</span>
+            <span class="tech-badge">Ollama Fallback</span>
+            <span class="tech-badge">Max {MAX_UPLOAD_SIZE_MB}MB</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 # =========================================================
@@ -779,9 +892,9 @@ if uploaded_file is None:
                 Let's discover it.
             </div>
             <div class="hero-text">
-                Upload a dataset and let your AI Data Analyst
-                profile information, uncover patterns, identify
-                data-quality issues and generate intelligent insights.
+                Upload a dataset in the sidebar and let your AI Data Analyst
+                profile columns, uncover patterns, flag data-quality issues,
+                and generate executive-ready insights.
             </div>
         </div>
         """,
@@ -789,8 +902,6 @@ if uploaded_file is None:
     )
 
     st.markdown("### Everything you need to understand your data")
-
-    feature_columns = st.columns(3)
 
     features = [
         (
@@ -821,27 +932,39 @@ if uploaded_file is None:
         (
             "📄",
             "Analysis reports",
-            "Create downloadable HTML reports containing your analysis.",
+            "Create downloadable HTML reports containing your full analysis.",
         ),
     ]
 
-    for index, (icon, title, description) in enumerate(features):
-        with feature_columns[index % 3]:
+    row1 = st.columns(3, gap="medium")
+    for idx in range(3):
+        icon, title, description = features[idx]
+        with row1[idx]:
             st.markdown(
                 f"""
                 <div class="feature-card">
                     <div class="feature-icon">{icon}</div>
                     <div class="feature-title">{title}</div>
-                    <div class="feature-description">
-                        {description}
-                    </div>
+                    <div class="feature-description">{description}</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
 
-        if index % 3 == 2:
-            feature_columns = st.columns(3)
+    row2 = st.columns(3, gap="medium")
+    for idx in range(3, 6):
+        icon, title, description = features[idx]
+        with row2[idx - 3]:
+            st.markdown(
+                f"""
+                <div class="feature-card">
+                    <div class="feature-icon">{icon}</div>
+                    <div class="feature-title">{title}</div>
+                    <div class="feature-description">{description}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
 
 # =========================================================
@@ -939,10 +1062,6 @@ else:
 
         st.divider()
 
-        # -------------------------------------------------
-        # OVERVIEW
-        # -------------------------------------------------
-
         page_intro(
             "YOUR DATA AT A GLANCE",
             "Analytics overview",
@@ -977,10 +1096,6 @@ else:
         )
 
         st.divider()
-
-        # -------------------------------------------------
-        # MAIN NAVIGATION
-        # -------------------------------------------------
 
         tabs = st.tabs(
             [

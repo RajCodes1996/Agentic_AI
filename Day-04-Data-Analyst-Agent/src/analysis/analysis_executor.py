@@ -14,6 +14,7 @@ class AnalysisExecutor:
         "count",
         "top_n",
         "group_count",
+        "dataset_info",
     }
 
     NUMERIC_OPERATIONS = {
@@ -62,6 +63,24 @@ class AnalysisExecutor:
             return response
 
         try:
+            # DATASET INFO
+            if operation == "dataset_info":
+                if column == "rows":
+                    result = len(dataframe)
+                elif column == "columns":
+                    result = len(dataframe.columns)
+                else:
+                    result = pd.DataFrame(
+                        {"column_name": [str(c) for c in dataframe.columns]}
+                    )
+
+                response.update({
+                    "status": "success",
+                    "result": result,
+                    "message": "Dataset information retrieved.",
+                })
+                return response
+
             # GROUP COUNT
             if operation == "group_count":
 
