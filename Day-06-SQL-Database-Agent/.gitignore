@@ -1,0 +1,49 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Pytest
+.pytest_cache/
+pytest-cache-files-*/
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# IDE
+.vscode/
+
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Environment and API key files
+.env
+**/.env
+.env.*
+**/.env.*
+*.env
+**/*.env
+!.env.example
+!**/.env.example
+
+# Common credential, key, and secret files
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.token
+*secret*
+*credentials*
+service-account*.json
+
+# Local database files
+data/*.db
