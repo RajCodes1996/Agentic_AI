@@ -1,0 +1,7 @@
+[theme]
+base = "dark"
+primaryColor = "#10B981"              # Emerald (Database / SQL accent)
+backgroundColor = "#090D14"           # Deep Obsidian Canvas
+secondaryBackgroundColor = "#111722"  # Elevated Slate Sidebar & Panels
+textColor = "#F1F5F9"                 # Crisp Off-White Text
+font = "sans serif"
