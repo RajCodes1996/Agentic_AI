@@ -1,0 +1,7 @@
+[theme]
+base = "dark"
+primaryColor = "#F59E0B"              # Amber / Copper (Support & Triage accent)
+backgroundColor = "#0A0D14"           # Deep Obsidian Canvas
+secondaryBackgroundColor = "#111722"  # Elevated Slate Sidebar & Cards
+textColor = "#F8FAFC"                 # Crisp Off-White Text
+font = "sans serif"
