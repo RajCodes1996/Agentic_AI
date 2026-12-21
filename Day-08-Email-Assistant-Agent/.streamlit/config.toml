@@ -1,7 +1,7 @@
 [theme]
 base = "dark"
-primaryColor = "#F59E0B"              # Amber / Copper (Support & Triage accent)
-backgroundColor = "#0A0D14"           # Deep Obsidian Canvas
-secondaryBackgroundColor = "#111722"  # Elevated Slate Sidebar & Cards
+primaryColor = "#6366F1"              # Electric Indigo (Email / AI Triage accent)
+backgroundColor = "#090B12"           # Deep Obsidian Canvas
+secondaryBackgroundColor = "#111522"  # Elevated Slate Panels & Sidebar
 textColor = "#F8FAFC"                 # Crisp Off-White Text
 font = "sans serif"

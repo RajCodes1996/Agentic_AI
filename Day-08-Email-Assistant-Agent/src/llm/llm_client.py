@@ -1,4 +1,3 @@
-
 import os
 
 from dotenv import load_dotenv
@@ -10,7 +9,6 @@ class LLMClient:
     """Unified LLM client supporting Gemini and Ollama."""
 
     def __init__(self, provider=None):
-
         self.provider = (
             provider or os.getenv("LLM_PROVIDER", "gemini")
         ).strip().lower()
@@ -42,7 +40,6 @@ class LLMClient:
 
     def _initialize_gemini(self):
         """Initialize Google Gemini."""
-
         from google import genai
 
         api_key = os.getenv("GEMINI_API_KEY")
@@ -56,7 +53,6 @@ class LLMClient:
 
     def _initialize_ollama(self):
         """Initialize local Ollama."""
-
         import ollama
 
         self.client = ollama.Client(
@@ -65,26 +61,24 @@ class LLMClient:
 
     def generate(self, prompt: str) -> str:
         """Generate text using the selected LLM."""
-
         if not prompt or not prompt.strip():
             raise ValueError("Prompt cannot be empty.")
 
         try:
-
             if self.provider == "gemini":
-
                 response = self.client.models.generate_content(
                     model=self.gemini_model,
-                    contents=prompt
+                    contents=prompt,
                 )
 
                 result = response.text
 
             else:
-
                 response = self.client.generate(
                     model=self.ollama_model,
-                    prompt=prompt
+                    prompt=prompt,
+                    format="json",
+                    options={"temperature": 0},
                 )
 
                 result = response.response
