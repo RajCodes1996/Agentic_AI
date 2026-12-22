@@ -1,0 +1,7 @@
+streamlit
+youtube-transcript-api
+pydantic
+python-dotenv
+google-genai
+ollama
+pytest
