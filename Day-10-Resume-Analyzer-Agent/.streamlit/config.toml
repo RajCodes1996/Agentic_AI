@@ -1,0 +1,7 @@
+[theme]
+base = "dark"
+primaryColor = "#22D3EE"              # Electric Cyan (ATS / Talent Intelligence accent)
+backgroundColor = "#080B12"           # Deep Obsidian Canvas
+secondaryBackgroundColor = "#101622"  # Elevated Slate Panels & Sidebar
+textColor = "#F8FAFC"                 # Crisp Off-White Text
+font = "sans serif"
