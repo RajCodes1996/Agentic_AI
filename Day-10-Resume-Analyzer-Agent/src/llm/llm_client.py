@@ -1,0 +1,111 @@
+
+import os
+import requests
+from dotenv import load_dotenv
+
+
+load_dotenv()
+
+
+class LLMClient:
+
+    def __init__(self, provider=None):
+
+        self.provider = (
+            provider or os.getenv("LLM_PROVIDER", "ollama")
+        ).lower()
+
+        if self.provider not in ["ollama", "groq"]:
+            raise ValueError(
+                f"Unsupported LLM provider: {self.provider}"
+            )
+
+        self.ollama_model = os.getenv(
+            "OLLAMA_MODEL", "qwen2.5:0.5b"
+        )
+
+        self.ollama_base_url = os.getenv(
+            "OLLAMA_BASE_URL", "http://localhost:11434"
+        ).rstrip("/")
+
+        self.groq_api_key = os.getenv("GROQ_API_KEY")
+        self.groq_model = os.getenv(
+            "GROQ_MODEL", "openai/gpt-oss-120b"
+        )
+
+        if self.provider == "groq" and not self.groq_api_key:
+            raise ValueError("GROQ_API_KEY is missing.")
+
+    def generate(self, prompt):
+
+        if not prompt or not prompt.strip():
+            raise ValueError("Prompt cannot be empty.")
+
+        try:
+
+            if self.provider == "ollama":
+
+                response = requests.post(
+                    f"{self.ollama_base_url}/api/generate",
+                    json={
+                        "model": self.ollama_model,
+                        "prompt": prompt,
+                        "stream": False
+                    },
+                    timeout=120
+                )
+
+                response.raise_for_status()
+
+                result = response.json().get(
+                    "response", ""
+                ).strip()
+
+            else:
+
+                response = requests.post(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {self.groq_api_key}",
+                        "Content-Type": "application/json"
+                    },
+                    json={
+                        "model": self.groq_model,
+                        "messages": [
+                            {
+                                "role": "user",
+                                "content": prompt
+                            }
+                        ],
+                        "stream": False
+                    },
+                    timeout=120
+                )
+
+                response.raise_for_status()
+
+                result = (
+                    response.json()
+                    .get("choices", [{}])[0]
+                    .get("message", {})
+                    .get("content", "")
+                    .strip()
+                )
+
+            if not result:
+                raise ValueError("LLM returned an empty response.")
+
+            return result
+
+        except requests.RequestException as error:
+            raise RuntimeError(
+                f"{self.provider.upper()} request failed: {error}"
+            ) from error
+
+        except (ValueError, RuntimeError):
+            raise
+
+        except Exception as error:
+            raise RuntimeError(
+                f"LLM generation failed: {error}"
+            ) from error
