@@ -88,8 +88,8 @@ class LLMClient:
                         "stream": False,
                         "keep_alive": "10m",
                         "options": {
-                            "num_ctx": 4096,
-                            "num_predict": 1500,
+                            "num_ctx": 2048,
+                            "num_predict": 700,
                             "temperature": 0.2
                         }
                     },

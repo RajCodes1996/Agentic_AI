@@ -41,3 +41,4 @@ def test_research_state_can_hold_data():
     assert state["provider"] == "groq"
     assert len(state["research_plan"]) == 2
     assert state["revision_count"] == 0
+
