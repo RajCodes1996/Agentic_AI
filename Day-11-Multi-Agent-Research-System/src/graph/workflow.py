@@ -9,7 +9,7 @@ from src.agents.writer_agent import WriterAgent
 from src.agents.reviewer_agent import ReviewerAgent
 
 
-MAX_REVISIONS = 2
+MAX_REVISIONS = 1
 
 
 def planner_node(state: ResearchState):

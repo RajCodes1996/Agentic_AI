@@ -24,52 +24,75 @@ class AnalysisAgent:
 
         findings_text = "\n\n".join(
             f"{index}. {finding.strip()}"
-            for index, finding in enumerate(research_findings, start=1)
+            for index, finding in enumerate(
+                research_findings, start=1
+            )
         )
 
         prompt = f"""
 You are an expert AI research analysis agent.
 
-Analyze the following research findings:
+Analyze these research findings:
 
 {findings_text}
 
-Your responsibilities:
+Responsibilities:
 1. Identify common patterns and relationships.
-2. Extract the most important insights.
-3. Identify contradictions or limitations.
-4. Highlight research gaps and unanswered questions.
-5. Provide evidence-based conclusions using only the supplied findings.
-6. Do not invent facts, statistics, or sources.
+2. Extract three important insights.
+3. Identify contradictions and limitations.
+4. Highlight research gaps.
+5. Use only the supplied findings.
+6. Never invent facts, statistics, or sources.
 
-Return your response using exactly this structure:
+Keep the analysis concise (approximately 100-150 words).
+
+Return exactly this format:
 
 ANALYSIS:
-Write a detailed analysis here.
+Your analysis here.
 
 KEY INSIGHTS:
-1. First important insight.
-2. Second important insight.
-3. Third important insight.
+1. First insight.
+2. Second insight.
+3. Third insight.
+
+Do not add introductions or conclusions outside these sections.
 """
 
         response = self.llm_client.generate(prompt)
 
-        if not response or not response.strip():
+        if not isinstance(response, str) or not response.strip():
             raise ValueError(
                 "Analysis agent received an empty response."
             )
 
+        response = response.strip()
+
+        # Remove optional Markdown heading formatting.
+        normalized = re.sub(
+            r"(?im)^\s*#{1,6}\s*",
+            "",
+            response
+        )
+
+        normalized = re.sub(
+            r"\*\*(ANALYSIS|KEY INSIGHTS)\*\*",
+            r"\1",
+            normalized,
+            flags=re.IGNORECASE
+        )
+
+        # Locate section headings, allowing minor variations.
         analysis_match = re.search(
-            r"ANALYSIS:\s*(.*?)\s*KEY INSIGHTS:",
-            response,
-            re.IGNORECASE | re.DOTALL
+            r"(?im)^\s*ANALYSIS\s*:\s*(.*?)(?=^\s*KEY\s+INSIGHTS\s*:|\Z)",
+            normalized,
+            re.DOTALL
         )
 
         insights_match = re.search(
-            r"KEY INSIGHTS:\s*(.*)",
-            response,
-            re.IGNORECASE | re.DOTALL
+            r"(?im)^\s*KEY\s+INSIGHTS\s*:?\s*(.*)\Z",
+            normalized,
+            re.DOTALL
         )
 
         if not analysis_match or not insights_match:
@@ -78,23 +101,28 @@ KEY INSIGHTS:
             )
 
         analysis = analysis_match.group(1).strip()
+        insights_text = insights_match.group(1).strip()
 
         if not analysis:
-            raise ValueError("Analysis section cannot be empty.")
+            raise ValueError(
+                "Analysis section cannot be empty."
+            )
 
         key_insights = []
 
-        for line in insights_match.group(1).splitlines():
+        for line in insights_text.splitlines():
 
             line = line.strip()
 
+            # Remove numbering and bullet characters.
             line = re.sub(
                 r"^(?:\d+[\.\)]\s*|[-*•]\s*)",
                 "",
                 line
             ).strip()
 
-            if line:
+            # Ignore empty lines and formatting-only lines.
+            if line and line not in ["---", "***"]:
                 key_insights.append(line)
 
         if not key_insights:

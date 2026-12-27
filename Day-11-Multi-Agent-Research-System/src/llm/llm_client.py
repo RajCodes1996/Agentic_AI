@@ -1,4 +1,3 @@
-
 import os
 import requests
 from dotenv import load_dotenv
@@ -39,10 +38,13 @@ class LLMClient:
         if self.provider == "groq" and not self.groq_api_key:
             raise ValueError("GROQ_API_KEY is missing.")
 
-    def generate(self, prompt):
+    def generate(self, prompt, max_tokens=600):
 
         if not prompt or not prompt.strip():
             raise ValueError("Prompt cannot be empty.")
+
+        if not isinstance(max_tokens, int) or max_tokens <= 0:
+            raise ValueError("max_tokens must be a positive integer.")
 
         try:
 
@@ -63,20 +65,57 @@ class LLMClient:
                             }
                         ],
                         "temperature": 0.2,
-                        "max_tokens": 1500
+                        "max_tokens": max_tokens,
+                        "reasoning_effort": "low"
                     },
                     timeout=120
                 )
 
+                if response.status_code == 429:
+                    try:
+                        error_details = response.json().get("error", {})
+                        error_message = error_details.get(
+                            "message",
+                            response.text
+                        )
+                    except ValueError:
+                        error_message = response.text
+
+                    retry_after = response.headers.get(
+                        "retry-after",
+                        "Not provided"
+                    )
+
+                    raise RuntimeError(
+                        f"Groq rate limit exceeded: {error_message}. "
+                        f"Retry-After: {retry_after}"
+                    )
+
                 response.raise_for_status()
 
-                result = (
-                    response.json()
-                    .get("choices", [{}])[0]
-                    .get("message", {})
-                    .get("content", "")
-                    .strip()
-                )
+                data = response.json()
+
+                choices = data.get("choices", [])
+
+                if not choices:
+                    raise RuntimeError(
+                        f"Groq returned no choices. Response: {data}"
+                    )
+
+                message = choices[0].get("message", {})
+
+                result = message.get("content") or ""
+
+                if not result.strip():
+                    finish_reason = choices[0].get("finish_reason")
+
+                    raise RuntimeError(
+                        "Groq returned empty content. "
+                        f"Finish reason: {finish_reason}. "
+                        f"Response details: {data}"
+                    )
+
+                result = result.strip()
 
             else:
 
@@ -89,7 +128,7 @@ class LLMClient:
                         "keep_alive": "10m",
                         "options": {
                             "num_ctx": 2048,
-                            "num_predict": 700,
+                            "num_predict": max_tokens,
                             "temperature": 0.2
                         }
                     },

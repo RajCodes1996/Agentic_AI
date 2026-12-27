@@ -1,4 +1,3 @@
-
 import re
 
 from src.llm.llm_client import LLMClient
@@ -23,8 +22,8 @@ RESEARCH TOPIC:
 {topic.strip()}
 
 Instructions:
-1. Break the topic into 5 to 7 meaningful research tasks.
-2. Each task must focus on a distinct aspect.
+1. Generate exactly 3 focused research tasks.
+2. Keep each task concise and non-overlapping.
 3. Tasks must be specific and actionable.
 4. Cover background, current developments, applications,
    challenges, and future opportunities where relevant.
@@ -35,8 +34,6 @@ Example format:
 1. Research the background and fundamentals.
 2. Identify major applications.
 3. Investigate current developments.
-4. Analyze challenges and limitations.
-5. Explore future opportunities.
 """
 
         response = self.llm_client.generate(prompt)

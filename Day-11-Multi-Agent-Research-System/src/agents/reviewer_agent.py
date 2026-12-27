@@ -14,39 +14,42 @@ class ReviewerAgent:
         if not isinstance(report, str) or not report.strip():
             raise ValueError("Research report cannot be empty.")
 
+        # Limit reviewer input to control token consumption.
+        report_excerpt = report.strip()[:3000]
+
         prompt = f"""
-You are an expert research report reviewer.
+You are a concise research report reviewer.
 
-Review the following research report:
+Review this report excerpt:
 
-REPORT:
-{report.strip()}
+{report_excerpt}
 
-Evaluate the report based on:
-1. Completeness and structure.
+Evaluate:
+1. Completeness and required sections.
 2. Clarity and readability.
 3. Logical consistency.
-4. Whether conclusions are supported by the presented findings.
-5. Whether unsupported claims or fabricated citations are apparent.
-6. Whether important sections are missing.
+4. Whether conclusions follow from findings.
+5. Unsupported claims or fabricated citations.
+6. Missing important sections.
 
 Important:
-- You cannot independently verify facts or external sources.
-- Do not claim that factual accuracy has been independently verified.
-- Approve only if the report meets reasonable quality standards.
-- If the report needs improvement, provide specific actionable feedback.
+- You cannot independently verify facts or sources.
+- Do not claim independent factual verification.
+- Approve only if the available report is sufficiently complete.
+- Give concise, actionable feedback if rejected.
 
-Return your response in EXACTLY this format:
+Return exactly:
 
-APPROVED: YES
+APPROVED: YES or NO
 
 FEEDBACK:
-The report is well-structured and meets the review criteria.
-
-Use APPROVED: NO if revisions are required.
+Your concise feedback here.
 """
 
-        response = self.llm_client.generate(prompt)
+        response = self.llm_client.generate(
+            prompt,
+            max_tokens=250
+        )
 
         if not response or not response.strip():
             raise ValueError(
@@ -73,9 +76,13 @@ Use APPROVED: NO if revisions are required.
         feedback = feedback_match.group(1).strip()
 
         if not feedback:
-            raise ValueError("Review feedback cannot be empty.")
+            raise ValueError(
+                "Review feedback cannot be empty."
+            )
 
-        approved = approval_match.group(1).upper() == "YES"
+        approved = (
+            approval_match.group(1).upper() == "YES"
+        )
 
         return {
             "review_feedback": feedback,

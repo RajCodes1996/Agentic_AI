@@ -10,8 +10,8 @@ if __name__ == "__main__":
     print("=" * 60)
 
     result = run_research(
-        topic=topic,
-        provider="ollama"
+        topic="Applications of Artificial Intelligence in Healthcare",
+        provider="groq"
     )
 
     print("\nRESEARCH PLAN:")

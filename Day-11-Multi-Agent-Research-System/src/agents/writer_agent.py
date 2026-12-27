@@ -83,7 +83,17 @@ KEY INSIGHTS:
 {insights_text}
 {revision_instruction}
 
-Write a detailed, well-organized Markdown report.
+Write a concise, professional Markdown research report.
+
+STRICT OUTPUT REQUIREMENTS:
+1. Keep the complete report between 350 and 400 words.
+2. Include every requested section.
+3. Use short paragraphs and concise bullet points.
+4. Do not repeat information.
+5. Never stop in the middle of a sentence.
+6. Prioritize completing every section over providing lengthy explanations.
+7. Do not invent statistics, citations, or references.
+8. If evidence is unavailable, explicitly state that limitation.
 
 Use these sections:
 
@@ -120,7 +130,9 @@ Important instructions:
 6. Do not include commentary outside the report.
 """
 
-        report = self.llm_client.generate(prompt)
+        report = self.llm_client.generate(
+            prompt,
+            max_tokens=900)
 
         if not report or not report.strip():
             raise ValueError(
