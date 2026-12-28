@@ -42,34 +42,25 @@ class WriterAgent:
                 line
             ).strip()
 
-            # Remove task and section labels.
             if re.match(
-                r"^(TASK\s*\d+|ANALYSIS|KEY INSIGHTS)\s*:?\s*$",
+                r"^(TASK\s*\d+|RESEARCH FINDING\s*\d+|"
+                r"ANALYSIS|KEY INSIGHTS)\s*:?\s*$",
                 line,
                 re.IGNORECASE
             ):
                 continue
 
             line = re.sub(
-                r"^(Concepts|Example|Limitation|Findings)\s*:\s*",
+                r"^(Explanation|Concepts|Example|Challenge|"
+                r"Limitation|Findings)\s*:\s*",
                 "",
                 line,
                 flags=re.IGNORECASE
             ).strip()
 
-            # Ignore heading-like fragments.
             if not line or line.endswith(":"):
                 continue
 
-            if re.match(
-                r"^(current applications of|applications of|"
-                r"overview of|introduction to)\b",
-                line,
-                re.IGNORECASE
-            ):
-                continue
-
-            # Split multiple sentences on the same line.
             sentences = re.split(
                 r"(?<=[.!?])\s+",
                 line
@@ -98,9 +89,70 @@ class WriterAgent:
         return lines
 
     @staticmethod
-    def _select_sentences(sentences, maximum=3):
+    def _extract_limitations(research_findings):
 
+        limitations = []
+        seen = set()
+
+        for finding in research_findings:
+
+            current_label = None
+
+            for line in finding.splitlines():
+
+                line = line.strip()
+
+                if not line:
+                    continue
+
+                label_match = re.match(
+                    r"^(Explanation|Concepts|Example|Challenge|"
+                    r"Limitation|Findings)\s*:\s*(.*)$",
+                    line,
+                    re.IGNORECASE
+                )
+
+                if label_match:
+
+                    current_label = label_match.group(1).lower()
+                    content = label_match.group(2).strip()
+
+                else:
+                    content = line
+
+                if current_label not in ("challenge", "limitation"):
+                    continue
+
+                if not content:
+                    continue
+
+                cleaned = WriterAgent._clean_lines(content)
+
+                for sentence in cleaned:
+
+                    normalized = re.sub(
+                        r"[^a-z0-9]+",
+                        " ",
+                        sentence.lower()
+                    ).strip()
+
+                    if normalized and normalized not in seen:
+                        seen.add(normalized)
+                        limitations.append(sentence)
+
+        return limitations
+
+    @staticmethod
+    def _select_sentences(sentences, maximum=3):
         return sentences[:maximum]
+
+    @staticmethod
+    def _capitalize_first(text):
+
+        if not text:
+            return text
+
+        return text[0].upper() + text[1:]
 
     def write(
         self,
@@ -165,7 +217,6 @@ class WriterAgent:
         if not analysis_sentences:
             analysis_sentences = findings[:3]
 
-        # Build the summary from complete research statements.
         executive_summary = " ".join(
             self._select_sentences(findings, 2)
         )
@@ -190,17 +241,12 @@ class WriterAgent:
             for item in self._select_sentences(insights, 3)
         )
 
-        limitation_items = [
-            item for item in findings
-            if re.search(
-                r"\b(limitation|challenge|gap|constraint|risk|"
-                r"shortcoming|bias|privacy|overfitting)\b",
-                item,
-                re.IGNORECASE
-            )
-        ]
+        limitation_items = self._extract_limitations(
+            research_findings
+        )
 
         if limitation_items:
+
             limitations = "\n".join(
                 f"- {item}"
                 for item in self._select_sentences(
@@ -208,16 +254,21 @@ class WriterAgent:
                     3
                 )
             )
+
         else:
+
             limitations = (
-                "The supplied findings do not establish specific "
-                "limitations or research gaps. Further evidence is "
-                "needed to evaluate these areas."
+                "The supplied research findings do not explicitly "
+                "identify specific challenges or limitations. "
+                "Further evidence is needed to evaluate these areas."
             )
+
+        conclusion_sentence = self._capitalize_first(insights[0])
 
         conclusion = (
             "Overall, the supplied findings indicate that "
-            + insights[0][0].lower() + insights[0][1:]
+            + conclusion_sentence[0].lower()
+            + conclusion_sentence[1:]
         )
 
         report = f"""# Research Report: {topic.strip()}
