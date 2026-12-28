@@ -1,144 +1,138 @@
 
-from unittest.mock import MagicMock, patch
-
 import pytest
 
 from src.agents.reviewer_agent import ReviewerAgent
 
 
-APPROVED_RESPONSE = """
-APPROVED: YES
+VALID_REPORT = """
+# Research Report: Artificial Intelligence
 
-FEEDBACK:
-The report is well-structured, clear, and logically consistent.
-It meets the review criteria.
+## Executive Summary
+Artificial intelligence is transforming many industries.
+
+## Introduction
+Artificial intelligence enables machines to perform intelligent tasks.
+
+## Research Findings
+AI applications include healthcare, education, and transportation.
+
+## Detailed Analysis
+AI improves efficiency while introducing technical and ethical challenges.
+
+## Key Insights
+Responsible AI development requires transparency and human oversight.
+
+## Limitations and Research Gaps
+Current AI systems still face reliability and data quality limitations.
+
+## Conclusion
+AI offers significant opportunities when developed responsibly.
 """
 
 
-REJECTED_RESPONSE = """
-APPROVED: NO
+def test_reviewer_approves_complete_report():
 
-FEEDBACK:
-The report needs a stronger introduction and more detailed
-analysis. Some conclusions require better supporting evidence.
-"""
+    agent = ReviewerAgent()
 
-
-@patch("src.agents.reviewer_agent.LLMClient")
-def test_reviewer_approves_quality_report(mock_llm):
-
-    mock_client = MagicMock()
-    mock_client.generate.return_value = APPROVED_RESPONSE
-    mock_llm.return_value = mock_client
-
-    agent = ReviewerAgent(provider="groq")
-
-    result = agent.review("# Research Report\n\nAI is useful.")
+    result = agent.review(VALID_REPORT)
 
     assert isinstance(result, dict)
     assert result["review_approved"] is True
-    assert "well-structured" in result["review_feedback"]
-
-    mock_client.generate.assert_called_once()
+    assert "Structural review passed" in result["review_feedback"]
 
 
-@patch("src.agents.reviewer_agent.LLMClient")
-def test_reviewer_rejects_report_needing_revision(mock_llm):
+def test_reviewer_rejects_missing_sections():
 
-    mock_client = MagicMock()
-    mock_client.generate.return_value = REJECTED_RESPONSE
-    mock_llm.return_value = mock_client
+    agent = ReviewerAgent()
 
-    agent = ReviewerAgent(provider="groq")
+    report = """
+# Research Report
 
-    result = agent.review("# Incomplete Research Report")
+## Introduction
+This report examines artificial intelligence applications.
+"""
+
+    result = agent.review(report)
 
     assert result["review_approved"] is False
-    assert "stronger introduction" in result["review_feedback"]
+    assert "Missing required sections" in result["review_feedback"]
 
 
-@patch("src.agents.reviewer_agent.LLMClient")
-def test_reviewer_rejects_empty_report(mock_llm):
+def test_reviewer_rejects_empty_section():
 
-    agent = ReviewerAgent(provider="groq")
+    agent = ReviewerAgent()
+
+    report = VALID_REPORT.replace(
+        "## Introduction\nArtificial intelligence enables machines to perform intelligent tasks.",
+        "## Introduction\n"
+    )
+
+    result = agent.review(report)
+
+    assert result["review_approved"] is False
+    assert "contain no content" in result["review_feedback"]
+
+
+def test_reviewer_rejects_placeholder_text():
+
+    agent = ReviewerAgent()
+
+    report = VALID_REPORT.replace(
+        "AI applications include healthcare, education, and transportation.",
+        "TODO: Add research findings here."
+    )
+
+    result = agent.review(report)
+
+    assert result["review_approved"] is False
+    assert "placeholder" in result["review_feedback"].lower()
+
+
+def test_reviewer_rejects_insufficient_section_content():
+
+    agent = ReviewerAgent()
+
+    report = VALID_REPORT.replace(
+        "AI applications include healthcare, education, and transportation.",
+        "AI is useful."
+    )
+
+    result = agent.review(report)
+
+    assert result["review_approved"] is False
+    assert "insufficient content" in result["review_feedback"]
+
+
+def test_reviewer_rejects_empty_report():
+
+    agent = ReviewerAgent()
 
     with pytest.raises(ValueError, match="cannot be empty"):
         agent.review("")
 
 
-@patch("src.agents.reviewer_agent.LLMClient")
-def test_reviewer_rejects_whitespace_report(mock_llm):
+def test_reviewer_rejects_whitespace_report():
 
-    agent = ReviewerAgent(provider="groq")
+    agent = ReviewerAgent()
 
     with pytest.raises(ValueError, match="cannot be empty"):
         agent.review("   ")
 
 
-@patch("src.agents.reviewer_agent.LLMClient")
-def test_reviewer_rejects_none_report(mock_llm):
+def test_reviewer_rejects_none_report():
 
-    agent = ReviewerAgent(provider="groq")
+    agent = ReviewerAgent()
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="cannot be empty"):
         agent.review(None)
 
 
-@patch("src.agents.reviewer_agent.LLMClient")
-def test_reviewer_rejects_empty_llm_response(mock_llm):
+def test_reviewer_does_not_require_llm():
 
-    mock_client = MagicMock()
-    mock_client.generate.return_value = ""
-    mock_llm.return_value = mock_client
+    agent = ReviewerAgent(provider="ollama")
 
-    agent = ReviewerAgent(provider="groq")
+    assert agent.provider == "python"
 
-    with pytest.raises(ValueError, match="empty response"):
-        agent.review("# Research Report")
+    result = agent.review(VALID_REPORT)
 
-
-@patch("src.agents.reviewer_agent.LLMClient")
-def test_reviewer_rejects_invalid_response_format(mock_llm):
-
-    mock_client = MagicMock()
-    mock_client.generate.return_value = (
-        "This report looks good."
-    )
-    mock_llm.return_value = mock_client
-
-    agent = ReviewerAgent(provider="groq")
-
-    with pytest.raises(ValueError, match="invalid response format"):
-        agent.review("# Research Report")
-
-
-@patch("src.agents.reviewer_agent.LLMClient")
-def test_reviewer_rejects_empty_feedback(mock_llm):
-
-    mock_client = MagicMock()
-    mock_client.generate.return_value = """
-APPROVED: YES
-
-FEEDBACK:
-"""
-    mock_llm.return_value = mock_client
-
-    agent = ReviewerAgent(provider="groq")
-
-    with pytest.raises(ValueError, match="feedback cannot be empty"):
-        agent.review("# Research Report")
-
-
-@patch("src.agents.reviewer_agent.LLMClient")
-def test_reviewer_propagates_llm_error(mock_llm):
-
-    mock_client = MagicMock()
-    mock_client.generate.side_effect = RuntimeError(
-        "LLM service unavailable"
-    )
-    mock_llm.return_value = mock_client
-
-    agent = ReviewerAgent(provider="groq")
-
-    with pytest.raises(RuntimeError, match="LLM service unavailable"):
-        agent.review("# Research Report")
+    assert result["review_approved"] is True

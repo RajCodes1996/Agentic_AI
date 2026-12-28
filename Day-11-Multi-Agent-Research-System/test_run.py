@@ -11,7 +11,7 @@ if __name__ == "__main__":
 
     result = run_research(
         topic="Applications of Artificial Intelligence in Healthcare",
-        provider="groq"
+        provider="ollama"
     )
 
     print("\nRESEARCH PLAN:")

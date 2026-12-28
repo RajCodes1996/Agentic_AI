@@ -1,36 +1,23 @@
 
-from unittest.mock import MagicMock, patch
-
 import pytest
 
 from src.agents.analysis_agent import AnalysisAgent
 
 
-VALID_RESPONSE = """
-ANALYSIS:
-The findings indicate that AI adoption is increasing across
-multiple industries. Machine learning is a major contributor
-to this development.
+def test_analysis_generates_analysis_and_insights():
 
-KEY INSIGHTS:
-1. AI improves operational efficiency.
-2. Machine learning supports data-driven decisions.
-3. Healthcare is an important AI application area.
-"""
-
-
-@patch("src.agents.analysis_agent.LLMClient")
-def test_analysis_generates_analysis_and_insights(mock_llm):
-
-    mock_client = MagicMock()
-    mock_client.generate.return_value = VALID_RESPONSE
-    mock_llm.return_value = mock_client
-
-    agent = AnalysisAgent(provider="groq")
+    agent = AnalysisAgent()
 
     findings = [
-        "AI is being adopted in healthcare.",
-        "Machine learning improves predictions."
+        """
+        TASK 1:
+        AI improves operational efficiency.
+        Machine learning supports data-driven decisions.
+
+        TASK 2:
+        Healthcare is an important AI application area.
+        AI helps healthcare professionals analyze medical data.
+        """
     ]
 
     result = agent.analyze(findings)
@@ -39,86 +26,63 @@ def test_analysis_generates_analysis_and_insights(mock_llm):
     assert "analysis" in result
     assert "key_insights" in result
 
-    assert "AI adoption" in result["analysis"]
+    assert result["analysis"]
     assert len(result["key_insights"]) == 3
 
-    mock_client.generate.assert_called_once()
+    assert "AI improves operational efficiency" in result["analysis"]
 
 
-@patch("src.agents.analysis_agent.LLMClient")
-def test_analysis_rejects_empty_findings(mock_llm):
+def test_analysis_rejects_empty_findings():
 
-    agent = AnalysisAgent(provider="groq")
+    agent = AnalysisAgent()
 
     with pytest.raises(ValueError, match="non-empty list"):
         agent.analyze([])
 
 
-@patch("src.agents.analysis_agent.LLMClient")
-def test_analysis_rejects_none_findings(mock_llm):
+def test_analysis_rejects_none_findings():
 
-    agent = AnalysisAgent(provider="groq")
+    agent = AnalysisAgent()
 
     with pytest.raises(ValueError):
         agent.analyze(None)
 
 
-@patch("src.agents.analysis_agent.LLMClient")
-def test_analysis_rejects_non_list_findings(mock_llm):
+def test_analysis_rejects_non_list_findings():
 
-    agent = AnalysisAgent(provider="groq")
+    agent = AnalysisAgent()
 
     with pytest.raises(ValueError):
         agent.analyze("Some research findings")
 
 
-@patch("src.agents.analysis_agent.LLMClient")
-def test_analysis_rejects_empty_finding(mock_llm):
+def test_analysis_rejects_empty_finding():
 
-    agent = AnalysisAgent(provider="groq")
+    agent = AnalysisAgent()
 
     with pytest.raises(ValueError, match="empty values"):
         agent.analyze(["Valid finding", ""])
 
 
-@patch("src.agents.analysis_agent.LLMClient")
-def test_analysis_rejects_empty_llm_response(mock_llm):
+def test_analysis_rejects_unusable_findings():
 
-    mock_client = MagicMock()
-    mock_client.generate.return_value = ""
-    mock_llm.return_value = mock_client
+    agent = AnalysisAgent()
 
-    agent = AnalysisAgent(provider="groq")
-
-    with pytest.raises(ValueError, match="empty response"):
-        agent.analyze(["AI research finding"])
+    with pytest.raises(ValueError, match="analyzable content"):
+        agent.analyze(["TASK 1:", "TASK 2:"])
 
 
-@patch("src.agents.analysis_agent.LLMClient")
-def test_analysis_rejects_invalid_response_format(mock_llm):
+def test_analysis_removes_duplicate_statements():
 
-    mock_client = MagicMock()
-    mock_client.generate.return_value = (
-        "This response does not contain the required sections."
-    )
-    mock_llm.return_value = mock_client
+    agent = AnalysisAgent()
 
-    agent = AnalysisAgent(provider="groq")
+    findings = [
+        "AI improves efficiency. AI improves efficiency. "
+        "Machine learning supports predictions."
+    ]
 
-    with pytest.raises(ValueError, match="invalid response format"):
-        agent.analyze(["AI research finding"])
+    result = agent.analyze(findings)
 
-
-@patch("src.agents.analysis_agent.LLMClient")
-def test_analysis_propagates_llm_error(mock_llm):
-
-    mock_client = MagicMock()
-    mock_client.generate.side_effect = RuntimeError(
-        "LLM service unavailable"
-    )
-    mock_llm.return_value = mock_client
-
-    agent = AnalysisAgent(provider="groq")
-
-    with pytest.raises(RuntimeError, match="LLM service unavailable"):
-        agent.analyze(["AI research finding"])
+    assert result["key_insights"].count(
+        "AI improves efficiency."
+    ) == 1

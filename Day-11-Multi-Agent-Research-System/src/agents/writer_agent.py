@@ -1,10 +1,106 @@
 
-from src.llm.llm_client import LLMClient
+import re
+
 
 class WriterAgent:
 
+    REQUIRED_SECTIONS = [
+        "Executive Summary",
+        "Introduction",
+        "Research Findings",
+        "Detailed Analysis",
+        "Key Insights",
+        "Limitations and Research Gaps",
+        "Conclusion",
+    ]
+
+    PLACEHOLDER_PATTERN = re.compile(
+        r"\b(TODO|TBD|FIXME|Lorem ipsum)\b",
+        re.IGNORECASE
+    )
+
     def __init__(self, provider=None):
-        self.llm_client = LLMClient(provider=provider)
+        self.provider = "python"
+
+    @staticmethod
+    def _clean_lines(text):
+
+        lines = []
+        seen = set()
+
+        for line in text.splitlines():
+
+            line = line.strip()
+            line = line.replace("**", "").replace("__", "")
+
+            if not line:
+                continue
+
+            line = re.sub(
+                r"^(?:\d+[\.\)]\s*|[-*•]\s*)",
+                "",
+                line
+            ).strip()
+
+            # Remove task and section labels.
+            if re.match(
+                r"^(TASK\s*\d+|ANALYSIS|KEY INSIGHTS)\s*:?\s*$",
+                line,
+                re.IGNORECASE
+            ):
+                continue
+
+            line = re.sub(
+                r"^(Concepts|Example|Limitation|Findings)\s*:\s*",
+                "",
+                line,
+                flags=re.IGNORECASE
+            ).strip()
+
+            # Ignore heading-like fragments.
+            if not line or line.endswith(":"):
+                continue
+
+            if re.match(
+                r"^(current applications of|applications of|"
+                r"overview of|introduction to)\b",
+                line,
+                re.IGNORECASE
+            ):
+                continue
+
+            # Split multiple sentences on the same line.
+            sentences = re.split(
+                r"(?<=[.!?])\s+",
+                line
+            )
+
+            for sentence in sentences:
+
+                sentence = sentence.strip()
+
+                if len(sentence.split()) < 5:
+                    continue
+
+                if sentence[-1] not in ".!?":
+                    sentence += "."
+
+                normalized = re.sub(
+                    r"[^a-z0-9]+",
+                    " ",
+                    sentence.lower()
+                ).strip()
+
+                if normalized and normalized not in seen:
+                    seen.add(normalized)
+                    lines.append(sentence)
+
+        return lines
+
+    @staticmethod
+    def _select_sentences(sentences, maximum=3):
+
+        return sentences[:maximum]
 
     def write(
         self,
@@ -43,104 +139,109 @@ class WriterAgent:
                     "Key insights cannot contain empty values."
                 )
 
-        findings_text = "\n\n".join(
-            f"{index}. {finding.strip()}"
-            for index, finding in enumerate(research_findings, start=1)
+        if review_feedback is not None and not isinstance(
+            review_feedback, str
+        ):
+            raise ValueError("Review feedback must be a string.")
+
+        findings = self._clean_lines(
+            "\n".join(research_findings)
         )
 
-        insights_text = "\n".join(
-            f"- {insight.strip()}"
-            for insight in key_insights
+        insights = self._clean_lines(
+            "\n".join(key_insights)
         )
 
-        revision_instruction = ""
+        analysis_sentences = self._clean_lines(analysis)
 
-        if review_feedback and review_feedback.strip():
-            revision_instruction = f"""
-REVISION FEEDBACK:
-{review_feedback.strip()}
+        if not findings:
+            raise ValueError(
+                "Research findings do not contain usable content."
+            )
 
-Address this feedback while preserving supported findings.
-Do not introduce unsupported information.
-"""
+        if not insights:
+            insights = findings[:3]
 
-        prompt = f"""
-You are a concise professional research report writer.
+        if not analysis_sentences:
+            analysis_sentences = findings[:3]
 
-TOPIC:
-{topic.strip()}
+        # Build the summary from complete research statements.
+        executive_summary = " ".join(
+            self._select_sentences(findings, 2)
+        )
 
-RESEARCH FINDINGS:
-{findings_text}
+        introduction = (
+            f"This report examines {topic.strip()}. "
+            "It summarizes the research findings and analysis "
+            "provided by the research workflow."
+        )
 
-ANALYSIS:
-{analysis.strip()}
+        findings_section = "\n".join(
+            f"- {item}"
+            for item in self._select_sentences(findings, 5)
+        )
 
-KEY INSIGHTS:
-{insights_text}
+        detailed_analysis = " ".join(
+            self._select_sentences(analysis_sentences, 5)
+        )
 
-{revision_instruction}
+        insights_section = "\n".join(
+            f"- {item}"
+            for item in self._select_sentences(insights, 3)
+        )
 
-Write a complete Markdown research report.
+        limitation_items = [
+            item for item in findings
+            if re.search(
+                r"\b(limitation|challenge|gap|constraint|risk|"
+                r"shortcoming|bias|privacy|overfitting)\b",
+                item,
+                re.IGNORECASE
+            )
+        ]
 
-STRICT REQUIREMENTS:
+        if limitation_items:
+            limitations = "\n".join(
+                f"- {item}"
+                for item in self._select_sentences(
+                    limitation_items,
+                    3
+                )
+            )
+        else:
+            limitations = (
+                "The supplied findings do not establish specific "
+                "limitations or research gaps. Further evidence is "
+                "needed to evaluate these areas."
+            )
 
-- Target 220-260 words for the entire report.
-- Include ALL seven sections listed below.
-- Keep every section brief and informative.
-- Use concise paragraphs and bullets.
-- Never leave a section empty.
-- Never end mid-sentence.
-- Prioritize completing all seven sections over extra detail.
-- Use only the supplied findings and analysis.
-- Never invent statistics, citations, references, or facts.
-- Clearly acknowledge missing evidence where relevant.
-- Do not include commentary outside the report.
+        conclusion = (
+            "Overall, the supplied findings indicate that "
+            + insights[0][0].lower() + insights[0][1:]
+        )
 
-REQUIRED STRUCTURE:
-
-# Research Report: {topic.strip()}
+        report = f"""# Research Report: {topic.strip()}
 
 ## Executive Summary
-Maximum 35 words.
+{executive_summary}
 
 ## Introduction
-Maximum 30 words.
+{introduction}
 
 ## Research Findings
-Summarize the most important supplied findings in concise bullets.
-Maximum 65 words.
+{findings_section}
 
 ## Detailed Analysis
-Explain the main patterns and relationships.
-Maximum 35 words.
+{detailed_analysis}
 
 ## Key Insights
-Present the most important insights in concise bullets.
-Maximum 30 words.
+{insights_section}
 
 ## Limitations and Research Gaps
-Mention genuine limitations and missing evidence.
-Maximum 30 words.
+{limitations}
 
 ## Conclusion
-Provide a concise conclusion based on the supplied material.
-Maximum 25 words.
-
-IMPORTANT:
-All seven headings are mandatory.
-Complete the Conclusion before finishing the response.
-Return only the complete Markdown report.
+{conclusion}
 """
-
-        report = self.llm_client.generate(
-            prompt,
-            max_tokens=900
-        )
-
-        if not report or not report.strip():
-            raise ValueError(
-                "Writer agent received an empty response."
-            )
 
         return report.strip()

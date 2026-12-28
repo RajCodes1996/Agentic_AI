@@ -10,39 +10,66 @@ class ResearchAgent:
     def research(self, research_plan):
 
         if not isinstance(research_plan, list) or not research_plan:
-            raise ValueError("Research plan must be a non-empty list.")
+            raise ValueError(
+                "Research plan must be a non-empty list."
+            )
 
         for task in research_plan:
             if not isinstance(task, str) or not task.strip():
-                raise ValueError("Research tasks cannot be empty.")
+                raise ValueError(
+                    "Research tasks cannot be empty."
+                )
 
         tasks_text = "\n".join(
-            f"{index}. {task.strip()}"
-            for index, task in enumerate(research_plan, start=1)
+            f"- {task.strip()}"
+            for task in research_plan[:3]
         )
 
         prompt = f"""
-You are a concise AI research assistant.
+You are a knowledgeable healthcare AI research assistant.
 
-Research the following tasks:
+Research the following topics:
+
 {tasks_text}
 
-For each task:
-1. Explain the main concepts.
-2. Give one practical example.
-3. Mention important limitations.
+IMPORTANT:
+Do not repeat the topic as an answer.
+Do not write headings without explanations.
+Write complete factual sentences.
 
-Use short, clear paragraphs.
-Avoid repetition.
+For EACH topic, provide:
+1. Explanation: Explain the topic in 2 useful sentences.
+2. Example: Give one realistic healthcare example.
+3. Challenge: Explain one practical limitation.
+
+Use this exact structure:
+
+RESEARCH FINDING 1:
+Explanation: [Your explanation]
+Example: [Your example]
+Challenge: [Your challenge]
+
+RESEARCH FINDING 2:
+Explanation: [Your explanation]
+Example: [Your example]
+Challenge: [Your challenge]
+
+RESEARCH FINDING 3:
+Explanation: [Your explanation]
+Example: [Your example]
+Challenge: [Your challenge]
+
+Use simple language.
+Avoid repeating the same information.
 Do not invent statistics or citations.
-You do not have live web access.
-
-Return findings separately under TASK 1, TASK 2, etc.
 """
 
-        response = self.llm_client.generate(prompt)
+        response = self.llm_client.generate(
+            prompt,
+            max_tokens=700
+        )
 
-        if not response or not response.strip():
+        if not isinstance(response, str) or not response.strip():
             raise ValueError(
                 "Research agent received an empty response."
             )

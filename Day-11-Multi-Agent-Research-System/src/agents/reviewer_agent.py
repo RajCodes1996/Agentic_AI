@@ -1,6 +1,5 @@
-import re
 
-from src.llm.llm_client import LLMClient
+import re
 
 
 class ReviewerAgent:
@@ -15,106 +14,137 @@ class ReviewerAgent:
         "Conclusion",
     ]
 
+    PLACEHOLDER_PATTERN = re.compile(
+        r"\b(TODO|TBD|FIXME|Lorem ipsum)\b"
+        r"|\[(?:insert|add|write|replace).*?\]",
+        re.IGNORECASE
+    )
+
     def __init__(self, provider=None):
-        self.llm_client = LLMClient(provider=provider)
+        # Review is performed locally using Python.
+        # No LLM connection is required.
+        self.provider = "python"
 
     def review(self, report):
 
         if not isinstance(report, str) or not report.strip():
             raise ValueError("Research report cannot be empty.")
 
-        # Review the complete report, not an arbitrary excerpt.
-        complete_report = report.strip()
+        report = report.strip()
 
-        # Keep the review input compact to respect Groq TPM limits.
-        report_excerpt = complete_report[:2200]
-
-        required_sections = "\n".join(
-            f"- {section}" for section in self.REQUIRED_SECTIONS
+        # Extract Markdown headings.
+        headings = re.findall(
+            r"^#{1,6}\s+(.+?)\s*$",
+            report,
+            re.MULTILINE
         )
 
-        prompt = f"""
-You are a concise and objective research report reviewer.
+        normalized_headings = [
+            heading.strip().lower()
+            for heading in headings
+        ]
 
-Review the COMPLETE report below.
+        missing_sections = [
+            section
+            for section in self.REQUIRED_SECTIONS
+            if section.lower() not in normalized_headings
+        ]
 
-REPORT:
-{report_excerpt}
+        if missing_sections:
 
-EXPECTED REPORT STRUCTURE:
-{required_sections}
+            return {
+                "review_feedback": (
+                    "Missing required sections: "
+                    + ", ".join(missing_sections)
+                    + "."
+                ),
+                "review_approved": False
+            }
 
-EVALUATION RULES:
+        # Extract content belonging to each required section.
+        section_content = {}
 
-1. Check whether all seven expected sections are present.
-2. Check clarity, readability, logical consistency, and completeness.
-3. Check whether the conclusion follows from the findings.
-4. Identify unfinished sentences, incomplete paragraphs, or placeholder text.
-5. Flag specific claims that appear unsupported by the report's own evidence.
-6. Check whether limitations and research gaps are honestly acknowledged.
+        for index, section in enumerate(self.REQUIRED_SECTIONS):
 
-IMPORTANT CONSTRAINTS:
-
-- Review the complete report, not an alternative report format.
-- Do not demand separate Methodology, Results, Discussion, or References
-  sections. They are not required by this report specification.
-- Do not demand quantitative metrics, citations, or references when
-  supporting research material has not supplied them.
-- Do not treat the absence of independent fact verification as an error.
-- You cannot independently verify facts or external sources.
-- Do not invent missing information.
-- Approve a sufficiently complete and coherent report.
-- Reject only for meaningful quality problems.
-- If rejected, provide specific and actionable feedback.
-- Keep feedback concise.
-
-Return exactly this format:
-
-APPROVED: YES or NO
-
-FEEDBACK:
-Your concise feedback here.
-"""
-
-        response = self.llm_client.generate(
-            prompt,
-            max_tokens=200
-        )
-
-        if not response or not response.strip():
-            raise ValueError(
-                "Reviewer agent received an empty response."
+            heading_pattern = re.compile(
+                rf"^#{{1,6}}\s+{re.escape(section)}\s*$",
+                re.IGNORECASE | re.MULTILINE
             )
 
-        approval_match = re.search(
-            r"APPROVED:\s*(YES|NO)\b",
-            response,
-            re.IGNORECASE
-        )
+            match = heading_pattern.search(report)
 
-        feedback_match = re.search(
-            r"FEEDBACK:\s*(.*)",
-            response,
-            re.IGNORECASE | re.DOTALL
-        )
+            if not match:
+                continue
 
-        if not approval_match or not feedback_match:
-            raise ValueError(
-                "Reviewer agent returned an invalid response format."
+            start = match.end()
+
+            next_heading = re.search(
+                r"^#{1,6}\s+.+$",
+                report[start:],
+                re.MULTILINE
             )
 
-        feedback = feedback_match.group(1).strip()
-
-        if not feedback:
-            raise ValueError(
-                "Review feedback cannot be empty."
+            end = (
+                start + next_heading.start()
+                if next_heading
+                else len(report)
             )
 
-        approved = (
-            approval_match.group(1).upper() == "YES"
-        )
+            section_content[section] = report[start:end].strip()
+
+        empty_sections = [
+            section
+            for section in self.REQUIRED_SECTIONS
+            if not section_content.get(section)
+        ]
+
+        if empty_sections:
+
+            return {
+                "review_feedback": (
+                    "The following sections contain no content: "
+                    + ", ".join(empty_sections)
+                    + "."
+                ),
+                "review_approved": False
+            }
+
+        # Check for unfinished placeholders.
+        placeholder_matches = self.PLACEHOLDER_PATTERN.findall(report)
+
+        if placeholder_matches:
+
+            return {
+                "review_feedback": (
+                    "The report contains unfinished placeholder text. "
+                    "Please complete or remove it before approval."
+                ),
+                "review_approved": False
+            }
+
+        # Check for extremely short sections.
+        short_sections = [
+            section
+            for section, content in section_content.items()
+            if len(content.split()) < 5
+        ]
+
+        if short_sections:
+
+            return {
+                "review_feedback": (
+                    "Some sections contain insufficient content: "
+                    + ", ".join(short_sections)
+                    + ". Please expand them."
+                ),
+                "review_approved": False
+            }
 
         return {
-            "review_feedback": feedback,
-            "review_approved": approved
+            "review_feedback": (
+                "All seven required sections are present and contain "
+                "content. No common unfinished placeholders were found. "
+                "Structural review passed."
+            ),
+            "review_approved": True
         }

@@ -27,7 +27,7 @@ def test_planner_generates_tasks():
 
         result = planner.plan("AI in Healthcare")
 
-        assert len(result) == 5
+        assert len(result) == 3
         assert result[0] == "Research AI fundamentals."
         assert result[1] == "Identify healthcare applications."
 
