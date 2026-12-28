@@ -1,5 +1,5 @@
-from src.llm.llm_client import LLMClient
 
+from src.llm.llm_client import LLMClient
 
 class WriterAgent:
 
@@ -57,18 +57,15 @@ class WriterAgent:
 
         if review_feedback and review_feedback.strip():
             revision_instruction = f"""
-REVIEWER FEEDBACK:
-{review_feedback}
+REVISION FEEDBACK:
+{review_feedback.strip()}
 
-Revise the report carefully according to this feedback.
-Address the identified weaknesses and preserve all supported findings.
-Do not introduce unsupported facts or citations.
+Address this feedback while preserving supported findings.
+Do not introduce unsupported information.
 """
 
         prompt = f"""
-You are an expert research report writer.
-
-Create a professional research report on the following topic:
+You are a concise professional research report writer.
 
 TOPIC:
 {topic.strip()}
@@ -81,58 +78,65 @@ ANALYSIS:
 
 KEY INSIGHTS:
 {insights_text}
+
 {revision_instruction}
 
-Write a concise, professional Markdown research report.
+Write a complete Markdown research report.
 
-STRICT OUTPUT REQUIREMENTS:
-1. Keep the complete report between 350 and 400 words.
-2. Include every requested section.
-3. Use short paragraphs and concise bullet points.
-4. Do not repeat information.
-5. Never stop in the middle of a sentence.
-6. Prioritize completing every section over providing lengthy explanations.
-7. Do not invent statistics, citations, or references.
-8. If evidence is unavailable, explicitly state that limitation.
+STRICT REQUIREMENTS:
 
-Use these sections:
+- Target 220-260 words for the entire report.
+- Include ALL seven sections listed below.
+- Keep every section brief and informative.
+- Use concise paragraphs and bullets.
+- Never leave a section empty.
+- Never end mid-sentence.
+- Prioritize completing all seven sections over extra detail.
+- Use only the supplied findings and analysis.
+- Never invent statistics, citations, references, or facts.
+- Clearly acknowledge missing evidence where relevant.
+- Do not include commentary outside the report.
 
-# Research Report: [Topic]
+REQUIRED STRUCTURE:
+
+# Research Report: {topic.strip()}
 
 ## Executive Summary
-Summarize the most important findings.
+Maximum 35 words.
 
 ## Introduction
-Introduce the topic and explain its importance.
+Maximum 30 words.
 
 ## Research Findings
-Present the supplied research findings clearly.
+Summarize the most important supplied findings in concise bullets.
+Maximum 65 words.
 
 ## Detailed Analysis
-Explain the analysis, patterns, and relationships.
+Explain the main patterns and relationships.
+Maximum 35 words.
 
 ## Key Insights
-Present the most important insights.
+Present the most important insights in concise bullets.
+Maximum 30 words.
 
 ## Limitations and Research Gaps
-Discuss limitations and unanswered questions.
-Do not invent limitations that are unsupported by the input.
+Mention genuine limitations and missing evidence.
+Maximum 30 words.
 
 ## Conclusion
 Provide a concise conclusion based on the supplied material.
+Maximum 25 words.
 
-Important instructions:
-1. Use only the supplied research findings and analysis.
-2. Do not invent statistics, citations, or sources.
-3. Do not introduce unsupported facts.
-4. Maintain a professional and objective tone.
-5. Return the complete report in Markdown.
-6. Do not include commentary outside the report.
+IMPORTANT:
+All seven headings are mandatory.
+Complete the Conclusion before finishing the response.
+Return only the complete Markdown report.
 """
 
         report = self.llm_client.generate(
             prompt,
-            max_tokens=900)
+            max_tokens=900
+        )
 
         if not report or not report.strip():
             raise ValueError(
