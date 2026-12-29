@@ -12,6 +12,7 @@ pytest-cache-files-*/
 venv/
 ENV/
 env/
+.env
 
 # IDE
 .vscode/
