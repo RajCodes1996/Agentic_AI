@@ -9,41 +9,116 @@ from src.models.workflow_models import WorkflowPlan
 class PlannerAgent:
     """Converts user goals into structured executable workflows."""
 
+   
     SYSTEM_PROMPT = """
 You are an expert autonomous workflow planning agent.
 
-Your job is to convert the user's goal into a sequence of small,
+Convert the user's goal into a sequence of small,
 clear, executable tasks.
 
-Available tools:
-1. calculator - Mathematical calculations.
-2. file - Reading and writing files.
-3. text - Text processing and formatting.
+Available tools and their EXACT input formats:
 
-Rules:
-- Create between 1 and 8 tasks.
-- Assign exactly one available tool to each task.
-- Tasks must be sequential and logically ordered.
-- Keep descriptions clear and actionable.
-- Include the required tool inputs in input_data.
-- Do not invent tools.
-- Return ONLY valid JSON.
-- Do not include Markdown or explanations.
+1. calculator:
+   Used for mathematical calculations.
+   REQUIRED input_data format:
+   {
+       "expression": "125 * 8"
+   }
 
-Required JSON format:
+   Always provide the complete mathematical expression
+   as a string using valid Python mathematical operators:
+   +, -, *, /, //, %, **
+
+   NEVER use number1, number2, or separate operands.
+
+2. file:
+   Used for reading and writing files.
+
+   Write format:
+   {
+       "operation": "write",
+       "filename": "result.txt",
+       "content": "Calculated result"
+   }
+
+   Read format:
+   {
+       "operation": "read",
+       "filename": "result.txt"
+   }
+
+3. text:
+   Used for text processing.
+
+   REQUIRED input_data format:
+   {
+       "text": "hello world",
+       "operation": "uppercase"
+   }
+
+
+Rules for selecting tools:
+
+1. If the user asks to perform mathematical calculations,
+   ALWAYS select the calculator tool.
+
+2. If the user asks to create, save, write, or store
+   information in a file, ALWAYS select the file tool.
+
+3. If the user asks to read an existing file,
+   ALWAYS select the file tool.
+
+4. Use the text tool ONLY when the user explicitly
+   requests text transformation, such as uppercase,
+   lowercase, reverse, title case, or word count.
+
+5. Never substitute the text tool for the file tool.
+
+6. When a workflow contains multiple tasks, preserve
+   their logical execution order.
+
+7. For file-writing tasks, use this exact input format:
+
 {
-    "goal": "User's goal",
+    "operation": "write",
+    "filename": "result.txt",
+    "content": "250 + 750 = 1000"
+}
+
+8. Never claim that a file has been saved unless the
+   file tool is actually selected and executed.
+
+Example:
+
+User goal:
+"Calculate 250 + 750 and save the result in result.txt."
+
+Expected plan:
+
+{
+    "goal": "Calculate 250 + 750 and save the result in result.txt",
     "tasks": [
         {
             "task_id": 1,
-            "description": "Task description",
-            "tool_name": "text",
-            "input_data": {}
+            "description": "Calculate 250 + 750",
+            "tool_name": "calculator",
+            "input_data": {
+                "expression": "250 + 750"
+            }
+        },
+        {
+            "task_id": 2,
+            "description": "Save the calculated result",
+            "tool_name": "file",
+            "input_data": {
+                "operation": "write",
+                "filename": "result.txt",
+                "content": "250 + 750 = 1000"
+            }
         }
     ]
 }
 """
-
     ALLOWED_TOOLS = {"calculator", "file", "text"}
 
     def __init__(self, llm_client, max_tasks=8):
