@@ -6,7 +6,7 @@ from agent import run_research
 # PAGE CONFIGURATION
 # --------------------------------------------------
 st.set_page_config(
-    page_title="NEXUS — Research Engine",
+    page_title="NEXUS — Research Engine • Rajarshi Yadav",
     page_icon="⚡",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -17,7 +17,7 @@ st.set_page_config(
 # --------------------------------------------------
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 :root {
     --bg-main: #0F172A;         /* Deep Slate Navy — easy on eyes, never pitch black */
@@ -49,8 +49,8 @@ header[data-testid="stHeader"] {
 }
 
 .block-container {
-    padding-top: 2rem !important;
-    padding-bottom: 3rem !important;
+    padding-top: 1.6rem !important;
+    padding-bottom: 2.5rem !important;
     max-width: 1180px;
 }
 
@@ -72,20 +72,39 @@ h1, h2, h3, h4, p, li, label {
     font-family: 'JetBrains Mono', monospace !important;
 }
 
-/* Brand Header */
+/* Prominent Brand Header */
 .brand-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-bottom: 1.25rem;
-    margin-bottom: 1.5rem;
-    border-bottom: 1px solid var(--border-color);
+    gap: 16px;
+    padding: 1.35rem 1.6rem;
+    margin-bottom: 1.4rem;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #162238 0%, #1E293B 60%, #172540 100%);
+    border: 1px solid #3B5275;
+    box-shadow: 0 10px 28px rgba(2, 6, 23, 0.45), inset 0 1px 0 rgba(125, 211, 252, 0.16);
+}
+.brand-eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent-blue);
+    margin-bottom: 4px;
 }
 .brand-title {
-    font-size: 1.45rem;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font-size: 1.75rem;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
     color: #FFFFFF;
+}
+.brand-sub {
+    font-size: 0.88rem;
+    color: var(--text-sub);
+    margin-top: 4px;
 }
 .status-badge {
     font-family: 'JetBrains Mono', monospace;
@@ -93,19 +112,20 @@ h1, h2, h3, h4, p, li, label {
     font-weight: 600;
     color: var(--accent-green);
     background: rgba(52, 211, 153, 0.14);
-    border: 1px solid rgba(52, 211, 153, 0.4);
-    padding: 5px 12px;
+    border: 1px solid rgba(52, 211, 153, 0.45);
+    padding: 7px 14px;
     border-radius: 999px;
     display: inline-flex;
     align-items: center;
     gap: 8px;
+    white-space: nowrap;
 }
 .status-dot {
-    width: 7px;
-    height: 7px;
+    width: 8px;
+    height: 8px;
     background-color: var(--accent-green);
     border-radius: 50%;
-    box-shadow: 0 0 8px var(--accent-green);
+    box-shadow: 0 0 10px var(--accent-green);
 }
 
 /* Search Form Container */
@@ -325,6 +345,23 @@ div[data-testid="stDownloadButton"] > button:hover {
     color: #FFFFFF !important;
 }
 
+/* Credit Footer */
+.app-footer {
+    margin-top: 2.5rem;
+    padding: 1rem 1.25rem;
+    border-top: 1px solid var(--border-color);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    color: var(--text-muted);
+    font-size: 0.84rem;
+}
+.app-footer strong {
+    color: var(--accent-blue);
+}
+
 hr {
     border-color: var(--border-color) !important;
 }
@@ -405,7 +442,8 @@ with st.sidebar:
             st.rerun()
 
     st.markdown(
-        '<div class="mono" style="font-size:0.72rem; color:#94A3B8; margin-top:1rem;">AGENT 01 / 15 · LOCAL HOST</div>',
+        '<div class="mono" style="font-size:0.72rem; color:#94A3B8; margin-top:1rem;">AGENT 01 / 15 · LOCAL HOST</div>'
+        '<div style="font-size:0.78rem; color:#CBD5E1; margin-top:6px;">Developed by <strong style="color:#38BDF8;">Rajarshi Yadav</strong></div>',
         unsafe_allow_html=True
     )
 
@@ -414,7 +452,11 @@ with st.sidebar:
 # --------------------------------------------------
 st.markdown(f"""
 <div class="brand-header">
-    <div class="brand-title">NEXUS Research Intelligence</div>
+    <div>
+        <div class="brand-eyebrow">Autonomous Research Engine</div>
+        <div class="brand-title">⚡ NEXUS Research Intelligence</div>
+        <div class="brand-sub">Multi-step query planning, web evidence retrieval, and citation-guarded synthesis</div>
+    </div>
     <div class="status-badge">
         <span class="status-dot"></span>
         <span>ENGINE READY · {provider.upper()}</span>
@@ -609,3 +651,13 @@ if result:
                     f'<div class="mono" style="text-align:right; font-size:0.85rem;">{duration:.2f}s ({pct:.0f}%)</div>',
                     unsafe_allow_html=True
                 )
+
+# --------------------------------------------------
+# FOOTER CREDIT
+# --------------------------------------------------
+st.markdown("""
+<div class="app-footer">
+    <div>Engineered &amp; Designed by <strong>Rajarshi Yadav</strong> • NEXUS Research Engine</div>
+    <div class="mono">Streamlit · Tavily · Ollama / Gemini</div>
+</div>
+""", unsafe_allow_html=True)
