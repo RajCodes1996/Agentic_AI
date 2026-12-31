@@ -33,15 +33,10 @@ def sample_state():
 
 
 def test_planner_node(sample_state):
-    llm = FakeLLM(
-        '{"objective":"Analyze sales",'
-        '"steps":["Inspect data","Identify trends"]}'
-    )
+    result = planner_node(sample_state)
 
-    result = planner_node(sample_state, llm)
-
-    assert result["plan"]["objective"] == "Analyze sales"
-    assert len(result["plan"]["steps"]) == 2
+    assert result["plan"]["objective"] == sample_state["goal"]
+    assert result["plan"]["steps"]
 
 
 def test_data_analyst_node(sample_state):
@@ -69,40 +64,36 @@ def test_data_analyst_missing_dataframe():
 
 
 def test_insight_node(sample_state):
-    llm = FakeLLM(
-        '{"key_findings":["Sales vary by product"],'
-        '"recommendations":["Review product performance"]}'
-    )
+    sample_state.update(data_analyst_node(sample_state))
+    result = insight_node(sample_state)
 
-    sample_state["dataset_summary"] = {"rows": 4}
-
-    result = insight_node(sample_state, llm)
-
-    assert len(result["insights"]["key_findings"]) == 1
-    assert len(result["insights"]["recommendations"]) == 1
+    assert "C has the highest total Sales (300)" in result["insights"]["key_findings"][0]
+    assert result["insights"]["recommendations"]
 
 
 def test_writer_node(sample_state):
-    llm = FakeLLM("# Business Report\n\nSales analysis.")
+    result = writer_node(sample_state, FakeLLM("Sales vary."))
 
-    result = writer_node(sample_state, llm)
-
-    assert "Business Report" in result["report"]
+    assert "Executive Summary" in result["report"]
+    assert "Sales vary." in result["report"]
 
 
 def test_reviewer_node(sample_state):
-    llm = FakeLLM(
-        '{"approved":true,'
-        '"feedback":"Report meets requirements",'
-        '"suggestions":[]}'
-    )
-
-    sample_state["review_attempts"] = 0
-
-    result = reviewer_node(sample_state, llm)
+    sample_state["executive_summary"] = "Sales vary."
+    result = reviewer_node(sample_state)
 
     assert result["review_approved"] is True
     assert result["review_attempts"] == 1
+    assert "report" not in result
+
+
+def test_reviewer_replaces_invented_numbers(sample_state):
+    sample_state["executive_summary"] = "Sales hit 999,999."
+    sample_state["insights"] = {"key_findings": ["C leads with 300."]}
+    result = reviewer_node(sample_state)
+
+    assert "999,999" not in result["report"]
+    assert "C leads with 300." in result["report"]
 
 
 def test_aggregator_node():

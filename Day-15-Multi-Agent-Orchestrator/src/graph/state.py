@@ -13,6 +13,9 @@ class OrchestratorState(TypedDict, total=False):
     insights: dict
 
     report: str
+    report_body: str
+    executive_summary: str
+    on_token: Any
 
     review_approved: bool
     review_feedback: str

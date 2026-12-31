@@ -7,9 +7,11 @@ class OrchestrationService:
 
     def __init__(self, llm=None):
         self.llm = llm or LLMClient()
+        if llm is None:
+            self.llm.warmup()
         self.workflow = build_workflow(self.llm)
 
-    def run(self, goal, dataframe):
+    def run(self, goal, dataframe, on_token=None):
         """Execute the workflow against an uploaded DataFrame."""
 
         if not isinstance(goal, str) or not goal.strip():
@@ -26,6 +28,7 @@ class OrchestrationService:
             "dataframe": dataframe,
             "errors": [],
             "review_attempts": 0,
+            "on_token": on_token,
         }
 
         result = self.workflow.invoke(initial_state)

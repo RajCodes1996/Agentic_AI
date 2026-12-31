@@ -10,7 +10,6 @@ from src.graph.nodes import (
     reviewer_node,
     aggregator_node,
 )
-from src.graph.routing import review_router
 
 
 def build_workflow(llm):
@@ -21,7 +20,7 @@ def build_workflow(llm):
     # Register specialist agents.
     graph.add_node(
         "planner",
-        lambda state: planner_node(state, llm),
+        planner_node,
     )
 
     graph.add_node(
@@ -31,7 +30,7 @@ def build_workflow(llm):
 
     graph.add_node(
         "insight",
-        lambda state: insight_node(state, llm),
+        insight_node,
     )
 
     graph.add_node(
@@ -41,7 +40,7 @@ def build_workflow(llm):
 
     graph.add_node(
         "reviewer",
-        lambda state: reviewer_node(state, llm),
+        reviewer_node,
     )
 
     graph.add_node(
@@ -49,23 +48,11 @@ def build_workflow(llm):
         aggregator_node,
     )
 
-    # Main execution sequence.
-    graph.add_edge(START, "planner")
-    graph.add_edge("planner", "data_analyst")
-    graph.add_edge("data_analyst", "insight")
-    graph.add_edge("insight", "writer")
-    graph.add_edge("writer", "reviewer")
+    # Sequential pipeline; only the writer calls the LLM.
+    order = [START, "planner", "data_analyst", "insight",
+             "writer", "reviewer", "aggregator", END]
 
-    # Supervisor-controlled review and revision.
-    graph.add_conditional_edges(
-        "reviewer",
-        review_router,
-        {
-            "writer": "writer",
-            "aggregate": "aggregator",
-        },
-    )
-
-    graph.add_edge("aggregator", END)
+    for source, target in zip(order, order[1:]):
+        graph.add_edge(source, target)
 
     return graph.compile()

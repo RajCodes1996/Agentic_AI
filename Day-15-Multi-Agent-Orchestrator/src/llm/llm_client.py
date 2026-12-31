@@ -1,5 +1,8 @@
 
+import json
 import os
+import threading
+
 import requests
 
 from dotenv import load_dotenv
@@ -37,12 +40,33 @@ class LLMClient:
         if not isinstance(timeout, (int, float)) or timeout <= 0:
             raise ValueError("Timeout must be positive.")
 
+    NUM_CTX = 2048  # warmup and generate must match, or Ollama reloads
+
+    def warmup(self):
+        """Load the model in the background so the first run is not cold."""
+        def load():
+            try:
+                requests.post(
+                    f"{self.base_url}/api/generate",
+                    json={
+                        "model": self.model,
+                        "keep_alive": "30m",
+                        "options": {"num_ctx": self.NUM_CTX},
+                    },
+                    timeout=self.timeout,
+                )
+            except requests.exceptions.RequestException:
+                pass  # generate() reports connection problems
+
+        threading.Thread(target=load, daemon=True).start()
+
     def generate(
         self,
         prompt,
         system_prompt=None,
         temperature=0.2,
-        max_tokens=2048,
+        max_tokens=256,
+        on_token=None,
     ):
         """Generate a response using Ollama."""
 
@@ -69,11 +93,12 @@ class LLMClient:
         payload = {
             "model": self.model,
             "prompt": prompt,
-            "stream": False,
-            "keep_alive": "10m",
+            "stream": on_token is not None,
+            "keep_alive": "30m",
             "options": {
                 "temperature": temperature,
                 "num_predict": max_tokens,
+                "num_ctx": self.NUM_CTX,
             },
         }
 
@@ -85,13 +110,23 @@ class LLMClient:
                 f"{self.base_url}/api/generate",
                 json=payload,
                 timeout=self.timeout,
+                stream=on_token is not None,
             )
 
             response.raise_for_status()
 
-            data = response.json()
-
-            result = data.get("response", "")
+            if on_token is None:
+                result = response.json().get("response", "")
+            else:
+                result = ""
+                for line in response.iter_lines():
+                    if not line:
+                        continue
+                    data = json.loads(line)
+                    if data.get("error"):
+                        raise RuntimeError(f"Ollama error: {data['error']}")
+                    result += data.get("response", "")
+                    on_token(result)
 
             if not isinstance(result, str) or not result.strip():
                 raise RuntimeError(

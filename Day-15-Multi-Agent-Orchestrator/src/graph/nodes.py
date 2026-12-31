@@ -4,52 +4,11 @@ import re
 import pandas as pd
 
 from src.graph.state import OrchestratorState
-from src.models.agent_models import (
-    AgentPlan,
-    InsightResult,
-    ReviewResult,
-)
 
-
-def _generate(llm, prompt, system_prompt, max_tokens=1024):
-    """Generate a response with a controlled output budget."""
-    return llm.generate(
-        prompt=prompt,
-        system_prompt=system_prompt,
-        temperature=0.2,
-        max_tokens=max_tokens,
-    )
-
-
-def _parse_json(text):
-    """Extract a JSON object from an LLM response."""
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        match = re.search(r"\{.*\}", text, re.DOTALL)
-
-        if not match:
-            raise ValueError("LLM response did not contain valid JSON.")
-
-        return json.loads(match.group(0))
-
-
-def _parse_model(
-    llm,
-    prompt,
-    system_prompt,
-    model,
-    max_tokens=512,
-):
-    """Generate and validate a structured Pydantic response."""
-    response = _generate(
-        llm,
-        prompt,
-        system_prompt,
-        max_tokens=max_tokens,
-    )
-    data = _parse_json(response)
-    return model.model_validate(data)
+MAX_GROUPS = 50          # columns with more unique values are not grouped
+SUMMARY_TOKENS = 160     # output budget of the single LLM call
+# Columns that must not be summed.
+NOT_ADDITIVE = re.compile(r"(^|_| )(id|year|month|day|age|zip|code|rating|score|rate|price|percent)($|_| )", re.I)
 
 
 def _add_error(state, message):
@@ -59,36 +18,17 @@ def _add_error(state, message):
     }
 
 
-def planner_node(state: OrchestratorState, llm):
-    """Create a structured execution plan."""
-    try:
-        prompt = f"""
-User objective:
-{state.get("goal", "")}
-
-Dataset summary:
-{json.dumps(state.get("dataset_summary", {}), indent=2)}
-
-Create a practical step-by-step plan for analyzing this dataset
-and preparing a professional business report.
-
-Return ONLY valid JSON:
-{{
-    "objective": "clear objective",
-    "steps": ["step 1", "step 2", "step 3"]
-}}
-"""
-        plan = _parse_model(
-            llm,
-            prompt,
-            "You are a professional data analysis planning agent.",
-            AgentPlan,
-        )
-
-        return {"plan": plan.model_dump()}
-
-    except Exception as exc:
-        return _add_error(state, f"Planner Agent failed: {exc}")
+def planner_node(state: OrchestratorState, llm=None):
+    """Create the execution plan (rule-based, no LLM call)."""
+    return {"plan": {
+        "objective": state.get("goal", ""),
+        "steps": [
+            "Profile the dataset and check data quality",
+            "Compare totals and averages across categories",
+            "Derive findings and recommendations",
+            "Write and verify the business report",
+        ],
+    }}
 
 
 def data_analyst_node(state: OrchestratorState):
@@ -107,7 +47,7 @@ def data_analyst_node(state: OrchestratorState):
         )
 
         categorical_columns = dataframe.select_dtypes(
-            include=["object", "str", "category", "bool"]
+            exclude=["number", "datetime", "timedelta"]
         )
 
         numeric_summary = (
@@ -134,7 +74,13 @@ def data_analyst_node(state: OrchestratorState):
         # Calculate numeric totals and averages for each category.
         grouped_numeric_summary = {}
 
-        for category_column in categorical_columns.columns:
+        # Skip ID/date/free-text columns: grouping them is slow and meaningless.
+        group_columns = [
+            column for column, info in categorical_summary.items()
+            if info["unique_values"] <= MAX_GROUPS
+        ]
+
+        for category_column in group_columns:
             grouped_numeric_summary[category_column] = {}
 
             for numeric_column in numeric_columns.columns:
@@ -194,143 +140,152 @@ def data_analyst_node(state: OrchestratorState):
         return _add_error(state, f"Data Analyst Agent failed: {exc}")
 
 
-def insight_node(state: OrchestratorState, llm):
-    """Interpret verified dataset statistics and create insights."""
+def _fmt(value):
+    return f"{value:,.0f}" if float(value).is_integer() else f"{value:,.2f}"
+
+
+def insight_node(state: OrchestratorState, llm=None):
+    """Compute findings directly from the statistics (exact, no LLM call)."""
+    if state.get("errors"):
+        return {}
+
     try:
-        prompt = f"""
-Business objective:
-{state.get("goal", "")}
+        summary = state["dataset_summary"]
+        findings, actions = [], []
 
-Verified dataset analysis:
-{json.dumps(state.get("dataset_summary", {}), indent=2)}
+        for category, metrics in summary.get("grouped_numeric_summary", {}).items():
+            for metric, groups in list(metrics.items())[:3]:
+                if len(groups) < 2:
+                    continue
 
-Important instructions:
-- Use grouped_numeric_summary to compare products and regions.
-- Use SUM to identify the highest total sales or units.
-- Clearly distinguish monetary sales values from unit quantities.
-- Never describe one transaction as a product's total sales.
-- Never invent numerical facts.
-- Mention the actual category and its calculated total.
-- If the data does not support a conclusion, say so.
+                key = "mean" if NOT_ADDITIVE.search(metric) else "sum"
+                label = "average" if key == "mean" else "total"
+                ranked = sorted(groups.items(), key=lambda g: g[1][key], reverse=True)
+                (top, top_v), (low, low_v) = ranked[0], ranked[-1]
+                text = (
+                    f"By {category}, {top} has the highest {label} {metric} "
+                    f"({_fmt(top_v[key])}) and {low} the lowest ({_fmt(low_v[key])})."
+                )
+                total = sum(v[key] for _, v in ranked)
+                if key == "sum" and total > 0 and all(v[key] >= 0 for _, v in ranked):
+                    text += f" {top} contributes {top_v[key] / total:.0%}."
 
-Create concise, specific business insights and practical
-recommendations based ONLY on the supplied statistics.
+                findings.append(text)
+                actions.append(
+                    f"Investigate why {low} trails {top} on {metric} by {category}."
+                )
 
-Return ONLY valid JSON:
-{{
-    "key_findings": [
-        "finding 1",
-        "finding 2"
-    ],
-    "recommendations": [
-        "recommendation 1",
-        "recommendation 2"
-    ]
-}}
-"""
-        insights = _parse_model(
-            llm,
-            prompt,
-            "You are a careful business intelligence analyst.",
-            InsightResult,
-        )
+        if not findings:
+            for metric, stats in list(summary.get("numeric_summary", {}).items())[:3]:
+                findings.append(
+                    f"{metric} averages {_fmt(stats['mean'])} "
+                    f"(range {_fmt(stats['min'])} to {_fmt(stats['max'])})."
+                )
 
-        return {"insights": insights.model_dump()}
+        if not findings:
+            findings.append("No numeric patterns could be computed from this dataset.")
+
+        missing = sum(summary.get("missing_values", {}).values())
+        if missing:
+            actions.insert(0, f"Fix the {missing} missing values before making decisions.")
+        if summary.get("duplicate_rows"):
+            actions.insert(0, f"Review the {summary['duplicate_rows']} duplicate rows.")
+        if not actions:
+            actions.append("Collect more categories or time data for deeper comparison.")
+
+        return {"insights": {
+            "key_findings": findings[:6],
+            "recommendations": actions[:5],
+        }}
 
     except Exception as exc:
         return _add_error(state, f"Insight Agent failed: {exc}")
 
 
 def writer_node(state: OrchestratorState, llm):
-    """Prepare the business report."""
+    """Write the report. The only LLM call: a short executive summary."""
+    if state.get("errors"):
+        return {}
+
     try:
-        prompt = f"""
-Prepare a professional business analysis report.
+        summary = state.get("dataset_summary", {})
+        insights = state.get("insights", {})
+        findings = insights.get("key_findings", [])
+        facts = "\n".join(f"- {f}" for f in findings[:4])
+        kwargs = {}
+        if state.get("on_token"):
+            kwargs["on_token"] = state["on_token"]
 
-Objective:
-{state.get("goal", "")}
+        text = llm.generate(
+            prompt=(
+                f"Objective: {state.get('goal', '')}\n"
+                f"Facts:\n{facts}\n\n"
+                "Write an executive summary in 3 short sentences using only these facts."
+            ),
+            system_prompt="You are a concise business analyst.",
+            temperature=0.1,
+            max_tokens=SUMMARY_TOKENS,
+            **kwargs,
+        ).strip()
 
-Execution plan:
-{json.dumps(state.get("plan", {}), indent=2)}
-
-Dataset analysis:
-{json.dumps(state.get("dataset_summary", {}), indent=2)}
-
-Business insights:
-{json.dumps(state.get("insights", {}), indent=2)}
-
-Previous reviewer feedback:
-{state.get("review_feedback", "No previous feedback.")}
-
-Requirements:
-- Include an executive summary.
-- Explain the dataset and its characteristics.
-- Present important findings.
-- Include practical recommendations.
-- Include limitations where relevant.
-- Never invent numerical statistics.
-- Use clear professional Markdown formatting.
-"""
-        report = _generate(
-            llm,
-            prompt,
-            "You are a professional business report writer.",
-        )
-
-        if not report.strip():
+        if not text:
             raise ValueError("Writer returned an empty report.")
 
-        return {"report": report.strip()}
+        def bullets(items):
+            return "\n".join(f"- {item}" for item in items)
+
+        columns = ", ".join(map(str, summary.get("columns", [])))
+        body = (
+            f"## Dataset\n\n{summary.get('rows', 0)} rows, "
+            f"{summary.get('columns_count', 0)} columns: {columns}\n\n"
+            f"## Key Findings\n\n{bullets(findings)}\n\n"
+            f"## Recommendations\n\n{bullets(insights.get('recommendations', []))}\n\n"
+            "## Limitations\n\nDescriptive statistics only; "
+            "they show differences, not their causes."
+        )
+
+        return {
+            "executive_summary": text,
+            "report_body": body,
+            "report": f"## Executive Summary\n\n{text}\n\n{body}",
+        }
 
     except Exception as exc:
         return _add_error(state, f"Writer Agent failed: {exc}")
 
 
-def reviewer_node(state: OrchestratorState, llm):
-    """Evaluate report quality and request approval or revision."""
-    try:
-        prompt = f"""
-Review this business analysis report.
+def _numbers(text):
+    return {float(x.replace(",", "")) for x in re.findall(r"\d[\d,]*(?:\.\d+)?", text)}
 
-Original objective:
-{state.get("goal", "")}
 
-Verified dataset statistics:
-{json.dumps(state.get("dataset_summary", {}), indent=2)}
+def reviewer_node(state: OrchestratorState, llm=None):
+    """Verify every number in the LLM summary against the facts (no LLM call)."""
+    if state.get("errors"):
+        return {}
 
-Report:
-{state.get("report", "")}
+    summary_text = state.get("executive_summary", "")
+    findings = state.get("insights", {}).get("key_findings", [])
+    allowed = _numbers(
+        " ".join([state.get("goal", ""), state.get("report_body", "")] + findings)
+    )
+    unsupported = _numbers(summary_text) - allowed
+    update = {
+        "review_approved": True,
+        "review_attempts": state.get("review_attempts", 0) + 1,
+        "review_feedback": "All numbers in the summary match the computed statistics.",
+    }
 
-Check:
-- Does the report address the objective?
-- Are findings supported by the supplied statistics?
-- Are recommendations practical?
-- Is the report clear and professionally structured?
-
-Return ONLY valid JSON:
-{{
-    "approved": true,
-    "feedback": "brief review feedback",
-    "suggestions": []
-}}
-"""
-        review = _parse_model(
-            llm,
-            prompt,
-            "You are a strict but constructive report quality reviewer.",
-            ReviewResult,
+    if unsupported:
+        fallback = " ".join(findings[:3])
+        update["report"] = (
+            f"## Executive Summary\n\n{fallback}\n\n{state.get('report_body', '')}"
+        )
+        update["review_feedback"] = (
+            "The AI summary contained unverified numbers, "
+            "so it was replaced with computed findings."
         )
 
-        return {
-            "review_approved": review.approved,
-            "review_feedback": review.feedback,
-            "review_attempts": (
-                state.get("review_attempts", 0) + 1
-            ),
-        }
-
-    except Exception as exc:
-        return _add_error(state, f"Reviewer Agent failed: {exc}")
+    return update
 
 
 def aggregator_node(state: OrchestratorState):
