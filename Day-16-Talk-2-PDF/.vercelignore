@@ -1,0 +1,8 @@
+.env
+venv/
+.venv/
+data/
+tests/
+screenshots/
+__pycache__/
+pdf_app_backup.py
